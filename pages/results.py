@@ -227,6 +227,19 @@ if not in_aggregate:
     ]
     if unusual:
         st.info("Structures not checked or not used: " + ", ".join(unusual))
+    if metadata.get("structures"):
+        with st.expander("Structural mapping coverage"):
+            rows = [
+                {
+                    "Protein": item["protein"],
+                    "Status": item["status"],
+                    "Structural coverage": item.get("structuralCoverage", item.get("coverage")),
+                    "TM structural coverage": item.get("tmStructuralCoverage"),
+                }
+                for item in metadata["structures"]
+            ]
+            st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+            st.caption("Fractions of sequence residues mapped to structure; not reference scores.")
 
 SELECTED_ROW = f"row:{run.key}"
 SEEN = f"seen:{run.key}"
@@ -582,7 +595,8 @@ def show_against_the_reference(row: int) -> None:
     if chosen.empty:
         st.info(f"MSASol{row} could not be compared with the reference alignment.")
         return
-    for column, name in zip(st.columns(4), reference_scores.METRICS, strict=True):
+    columns = st.columns(len(reference_scores.METRICS))
+    for column, name in zip(columns, reference_scores.METRICS, strict=True):
         column.metric(name, f"{chosen[name].iloc[0]:.3f}")
     best = metrics.loc[metrics[reference_scores.PAIR_F1].idxmax()]
     seed_table = reference_scores.seed_scores(
@@ -604,8 +618,9 @@ def show_against_the_reference(row: int) -> None:
     st.caption(
         "The reference is only used here, to evaluate: the search does not see it, and the best of "
         "this run can only be known with a reference. Higher is better, except for the TM-gap "
-        "rate. Coverage is the number of aligned pairs relative to the reference, so low values "
-        "mean that the alignment leaves residues unaligned."
+        "rate. Reference pair-count ratio is the number of test pairs divided by reference pairs. "
+        "It can exceed 1 and is not a measure of correctness or structural coverage. "
+        "Pair recall measures the fraction of reference pairs recovered correctly."
     )
     problems = seed_table[seed_table["problem"] != ""]
     if not problems.empty:
@@ -619,7 +634,7 @@ elif metrics is not None:
 elif not reference_scores.has_reference(data_root, run.dataset):
     st.caption(
         "This dataset has no reference alignment, so the alignments cannot be evaluated against "
-        "one. Add it to the dataset to see Pair F1, TM-pair F1 and coverage here."
+        "one. Add it to see Pair F1, TM-pair F1 and the reference pair-count ratio here."
     )
 
 path = runs.alignment_file(run, selected)

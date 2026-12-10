@@ -18,8 +18,10 @@ TIMEOUT_SECONDS = 600
 PAIR_F1 = "Pair F1"
 TM_PAIR_F1 = "TM-pair F1"
 TM_GAP_RATE = "TM-gap rate"
-COVERAGE = "Coverage"
-METRICS = (PAIR_F1, TM_PAIR_F1, TM_GAP_RATE, COVERAGE)
+REFERENCE_PAIR_COUNT_RATIO = "Reference pair-count ratio"
+COVERAGE = REFERENCE_PAIR_COUNT_RATIO  # compatibility for existing callers
+PAIR_RECALL = "Pair recall"
+METRICS = (PAIR_F1, TM_PAIR_F1, TM_GAP_RATE, COVERAGE, PAIR_RECALL)
 RUN_ALIGNMENTS = "MSASol*.fasta"
 INTERNAL_SEEDS_DIRECTORY = "seeds"
 
@@ -57,7 +59,8 @@ def read_report(report: Path) -> pd.DataFrame:
     table = pd.read_csv(report, keep_default_na=False, dtype=str)
     # A folder inside the directory holds other copies: only its own alignments count.
     table = table[~table["relative_path"].str.contains("/")].reset_index(drop=True)
-    numeric = table[["pair_f1", "tm_pair_f1", "tm_gap_rate", "test_pairs", "reference_pairs"]]
+    numeric = table[["pair_f1", "tm_pair_f1", "tm_gap_rate", "test_pairs",
+                     "reference_pairs", "pair_recall"]]
     numeric = numeric.apply(pd.to_numeric, errors="coerce")
     return pd.DataFrame(
         {
@@ -65,9 +68,11 @@ def read_report(report: Path) -> pd.DataFrame:
             "status": table["status"],
             "message": table["message"],
             PAIR_F1: numeric["pair_f1"],
+            PAIR_RECALL: numeric["pair_recall"],
             TM_PAIR_F1: numeric["tm_pair_f1"],
             TM_GAP_RATE: numeric["tm_gap_rate"],
-            COVERAGE: numeric["test_pairs"] / numeric["reference_pairs"],
+            COVERAGE: numeric["test_pairs"]
+            / numeric["reference_pairs"].where(numeric["reference_pairs"] > 0),
         }
     )
 
