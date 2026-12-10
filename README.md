@@ -244,14 +244,14 @@ Open **Add dataset** and choose **From FASTA sequences** to save a preparation. 
 use UniProt accessions as FASTA identifiers. This makes identification and retrieval of
 corresponding AlphaFold DB models easier. Custom identifiers are supported.
 
-UniProt identification is optional. The uploaded sequences remain the input to future topology
-prediction. A structure from a homologous protein must not automatically be treated as the
-structure of the original sequence. Sequence identity, structural coverage and residue
-correspondence must be verified before structural information is used.
+UniProt identification is optional. Predict topology from the original residues with
+DeepTMHMM through BioLib or a licensed local installation, or upload existing predictions
+offline. Review individual helices and save a validated three-line file in the draft.
+Structural preparation is the next planned step.
 
-See the [FASTA tutorial](docs/tutorials/import-protein-fasta.md) and
-[preparation reference](docs/reference/fasta-preparation.md) for the available searches and
-the planned topology and structure steps.
+See [Import protein FASTA](docs/tutorials/import-protein-fasta.md),
+[Predicting transmembrane topology with DeepTMHMM](docs/tutorials/predicting-transmembrane-topology.md),
+and the [topology preparation reference](docs/reference/topology-preparation.md).
 
 ## Development
 

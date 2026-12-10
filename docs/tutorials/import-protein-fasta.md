@@ -56,12 +56,11 @@ Use **Continue without identifying unresolved proteins** when identification is 
 Save the inclusion choices and download **FASTA for topology**. It uses the selected original
 sequences and Transept-compatible identifiers.
 
-## Step 4: plan topology and structures
+## Step 4. Predict and review topology
 
-The preparation remains pending in the current release. Phase 4 will use DeepTMHMM on the
-original sequences to predict topology, validate residue labels and generate a three-line file.
-It will report proteins without predicted TM regions and unsupported membrane types. Beta-barrel
-proteins require scientific validation for the existing helix-preserving operators.
+In **Transmembrane topology**, choose BioLib, a local DeepTMHMM installation, or an offline
+three-line upload. Review the results against the original FASTA and save a validated topology
+preparation. Follow [Predicting transmembrane topology with DeepTMHMM](predicting-transmembrane-topology.md).
 
 Phase 5 will provide existing AlphaFold DB models where available, experimental structures
 from RCSB PDB with verified chain selection, **Upload your own structures**, and an interface

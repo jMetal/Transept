@@ -40,11 +40,10 @@ is supplied at submission and is not written to the preparation.
 - [UniParc sequence archive](https://www.uniprot.org/help/uniparc)
 - [EMBL-EBI Job Dispatcher web services](https://www.ebi.ac.uk/jdispatcher/docs/webservices/)
 
-## Topology and structure interfaces for later phases
+## Topology and structure preparation
 
-Phase 4 will send the original residues to DeepTMHMM, validate returned labels and record
-prediction provenance. Unsupported membrane types and sequences without TM regions will be
-reported. Beta-barrel structures need validation before the helix-preserving operators are used.
+The [topology preparation reference](topology-preparation.md) describes acquisition, validation,
+caching and the saved three-line output. Use the same FASTA workspace for all three modes.
 
 Phase 5 will acquire existing models from AlphaFold DB, find experimental RCSB PDB models using
 accessions or sequences, accept researcher-provided PDBs, and prepare inputs for future

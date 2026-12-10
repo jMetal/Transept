@@ -6,6 +6,10 @@ All notable changes to Transept are recorded here. The format follows
 
 ## [Unreleased]
 
+- Prepare topology from FASTA with BioLib DeepTMHMM, a local DeepTMHMM installation, or offline
+  three-line uploads. Review sequence correspondence and TM segments, then save a validated
+  topology bundle while the draft awaits structures.
+
 - Save and resume dataset preparations from protein FASTA. Keep uploaded sequences and optionally
   verify identifiers against UniProtKB or request separate exact and similarity searches.
 
