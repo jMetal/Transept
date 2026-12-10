@@ -1,0 +1,342 @@
+"""Streamlit topology controls for a sequence-first FASTA preparation."""
+
+from __future__ import annotations
+
+import shlex
+from functools import partial
+from pathlib import Path
+
+import pandas as pd
+import plotly.graph_objects as go
+import streamlit as st
+
+from transept import branding, content_cache, datasets, identification_jobs
+from transept import fasta_preparation as preparation
+from transept import topology_jobs as jobs
+from transept import topology_predictions as predictions
+from transept import topology_predictor as provider
+from transept import topology_preparation as topology
+
+REMOTE = "Predict with DeepTMHMM — recommended"
+LOCAL = "Use local DeepTMHMM installation"
+UPLOAD = "Upload existing topology predictions (.3line)"
+LABELS = {
+    "M": ("Transmembrane helix", branding.BLUE),
+    "I": ("Intracellular", branding.NAVY),
+    "O": ("Extracellular", "#7FA6D6"),
+    "S": ("Signal peptide", branding.YELLOW),
+}
+UNSUPPORTED = ("Unsupported or unknown", branding.RED)
+
+
+@st.cache_data(max_entries=4, show_spinner=False)
+def _read(path: Path, stamp: content_cache.FileStamp | None) -> dict:
+    return preparation.read(path) if stamp else {}
+
+
+@st.cache_data(max_entries=4, show_spinner=False)
+def _prediction_input(root: Path, included: tuple[str, ...], stamp: content_cache.FileStamp | None):
+    fasta = preparation.topology_input(root, included)
+    return fasta, jobs.digest(fasta.encode("ascii"))
+
+
+def _act(action, *args, **kwargs) -> None:
+    try:
+        action(*args, **kwargs)
+    except (OSError, ValueError) as error:
+        st.error(str(error))
+    else:
+        st.rerun()
+
+
+def _upload(root: Path) -> None:
+    source = st.file_uploader("Topology file (.3line)", type=["3line"], key=f"{root.name}:3line")
+    reports = st.file_uploader(
+        "Prediction reports (optional)", accept_multiple_files=True, key=f"{root.name}:reports"
+    )
+    version = st.text_input("Reported predictor version (optional)", key=f"{root.name}:upload-v")
+    corrected = st.checkbox(
+        "Researcher-provided corrected annotation", key=f"{root.name}:corrected"
+    )
+    justification = st.text_area("Scientific justification") if corrected else ""
+    if st.button(
+        "Validate uploaded topology", disabled=not source or corrected and not justification.strip()
+    ):
+        attachments = {report.name: report.getvalue() for report in reports}
+        if len(attachments) != len(reports):
+            st.error("Use distinct names for prediction reports.")
+        else:
+            _act(
+                topology.import_file,
+                root,
+                source.getvalue(),
+                attachments,
+                version=version,
+                justification=justification,
+            )
+
+
+def _start(root: Path, mode: str, authorized: bool, sha256: str) -> None:
+    if mode == REMOTE:
+        st.caption(f"BioLib application release {provider.REMOTE_VERSION}.")
+        predictor = provider.Predictor("remote")
+    else:
+        st.caption(
+            "Use a licensed local wrapper that accepts two paths: the input FASTA and the "
+            "output directory to create. It must write the native DeepTMHMM files there."
+        )
+        command = st.text_input("Local executable and arguments", key=f"{root.name}:command")
+        version = st.text_input("Installed DeepTMHMM version", key=f"{root.name}:local-v")
+        model = st.text_input(
+            "Local model configuration (including CPU or GPU)", key=f"{root.name}:model"
+        )
+        timeout = st.number_input("Batch time limit (seconds)", min_value=1, value=3600)
+        if st.button("Predict transmembrane topology", disabled=not all((command, version, model))):
+            try:
+                arguments = tuple(shlex.split(command))
+            except ValueError as error:
+                st.error(str(error))
+            else:
+                _act(
+                    jobs.start,
+                    root,
+                    provider.Predictor("local", version, arguments, model, timeout),
+                    input_sha256=sha256,
+                )
+        return
+    if st.button("Predict transmembrane topology", disabled=not authorized):
+        _act(jobs.start, root, predictor, authorized=authorized, input_sha256=sha256)
+
+
+def _authorization(root: Path, sha256: str) -> bool:
+    st.info(
+        "BioLib runs DeepTMHMM remotely. The selected amino acid sequences and their internal "
+        "identifiers may be transmitted to BioLib, which applies its own retention and usage "
+        "policies. Predictions can take considerable time. UniProt identification is optional. "
+        "For confidential or unpublished sequences, consider local prediction or offline upload."
+    )
+    return st.checkbox(
+        "Authorize sending the selected sequences to BioLib", key=f"{root.name}:{sha256}:consent"
+    )
+
+
+def _job(root: Path, job: dict, live: bool, authorized: bool) -> None:
+    if not job:
+        return
+    done = sum(len(batch["done"]) for batch in job["batches"])
+    total = sum(len(batch["members"]) for batch in job["batches"])
+    current = (
+        f" · Batch {job['currentBatch']} of {len(job['batches'])}"
+        if job.get("currentBatch")
+        else ""
+    )
+    st.caption(
+        f"Topology job {job['state']} · {done} of {total} distinct sequences processed{current}"
+    )
+    if st.button("Refresh topology status"):
+        st.rerun()
+    remote = job["config"]["mode"] == "remote"
+    if live:
+        cancel_remote = remote and st.checkbox("Also request cancellation on BioLib")
+        if st.button("Cancel prediction"):
+            jobs.cancel(root, job["jobId"], remote=cancel_remote)
+            st.rerun()
+        if remote:
+            st.caption(
+                "Local waiting stops immediately. BioLib cancellation requires confirmation."
+            )
+    elif job["state"] in jobs.RETRYABLE:
+        if st.button("Retry failed predictions", disabled=remote and not authorized):
+            _act(jobs.retry, root, authorized=authorized)
+    _job_details(job)
+
+
+def _job_details(job: dict) -> None:
+    with st.expander("Prediction job details"):
+        st.write(f"Job ID: {job['jobId']}")
+        st.write(f"Log: {job['logFile']}")
+        if job.get("remoteCancellation"):
+            st.write(job["remoteCancellation"])
+        if job.get("error"):
+            st.warning(job["error"])
+        for number, batch in enumerate(job["batches"], 1):
+            if batch.get("error"):
+                st.warning(f"Batch {number}: {batch['error']}")
+            if batch.get("failures"):
+                st.warning(
+                    f"Batch {number} has missing or invalid results: {', '.join(batch['failures'])}"
+                )
+
+
+def _plot(raw: str) -> None:
+    figure = go.Figure()
+    legend = set()
+    for label, start, end in predictions.runs(raw):
+        name, color = LABELS.get(label, UNSUPPORTED)
+        figure.add_bar(
+            y=["Topology"],
+            x=[end - start + 1],
+            base=start - 0.5,
+            orientation="h",
+            name=name,
+            marker_color=color,
+            legendgroup=name,
+            showlegend=name not in legend,
+            customdata=[[label, start, end, end - start + 1]],
+            hovertemplate="%{customdata[0]} · %{customdata[1]}–%{customdata[2]}"
+            "<br>%{customdata[3]} residues<extra></extra>",
+        )
+        legend.add(name)
+    figure.update_layout(
+        barmode="overlay",
+        height=170,
+        margin=dict(t=10, b=0),
+        legend=dict(orientation="h"),
+        xaxis_title="Residue position",
+    )
+    st.plotly_chart(figure, width="stretch")
+
+
+def _review(root: Path, proteins: dict, records: dict, selection: dict, disabled: bool) -> None:
+    key = st.selectbox("Review protein", ["", *proteins], key=f"{root.name}:review")
+    if not key:
+        return
+    record = records.get(key)
+    st.code(proteins[key]["sequence"], language=None, wrap_lines=True)
+    if record:
+        for warning in record["warnings"]:
+            st.warning(warning)
+        raw = record["originalTopology"]
+        if record.get("sequenceVerified"):
+            _plot(raw)
+        st.text("Raw topology")
+        st.code(raw, language=None, wrap_lines=True)
+        if validated := record["validatedTopology"]:
+            st.text("Validated topology")
+            st.code(validated, language=None, wrap_lines=True)
+        if record["segments"]:
+            st.dataframe(pd.DataFrame(record["segments"]), hide_index=True)
+        with st.expander("Prediction provenance"):
+            st.json(record["source"])
+    if st.button("Exclude selected protein", disabled=disabled or len(proteins) <= 2):
+        _act(
+            identification_jobs.save_selection,
+            root,
+            [member for member in selection["included"] if member != key],
+            selection["identify"],
+        )
+
+
+def _summary(proteins: dict, records: dict, identity: dict, job: dict) -> None:
+    rows = topology.summary(proteins, records, identity)
+    failed_targets = {
+        key
+        for batch in job.get("batches", [])
+        if batch.get("error") or batch.get("failures")
+        for key in batch["members"]
+        if key not in batch["done"]
+    }
+    failed = {
+        member
+        for members in job.get("groups", {}).values()
+        if members[0] in failed_targets
+        for member in members
+    }
+    table = []
+    for row in rows:
+        status = (
+            "Failed"
+            if row["compatibility"] == "invalid"
+            or (row["compatibility"] == "pending" and row["proteinId"] in failed)
+            else ("Pending" if row["compatibility"] == "pending" else "Completed")
+        )
+        table.append(
+            {
+                "Protein": row["proteinId"],
+                "UniProt accession": row["uniprotAccession"],
+                "Length": row["length"],
+                "Type": row.get("classification"),
+                "TM helices": row["tmSegments"],
+                "TM residues (%)": row.get("tmPercent"),
+                "Signal peptide": row.get("signalPeptide"),
+                "Prediction": status,
+                "Compatibility": row["compatibility"],
+                "Reuse": (
+                    "Disk cache"
+                    if row.get("cached")
+                    else "Identical sequence"
+                    if row.get("sameSequenceReuse")
+                    else None
+                ),
+            }
+        )
+    st.caption(
+        f"{len(rows)} selected · {sum(row['Prediction'] == 'Pending' for row in table)} pending · "
+        f"{sum(row['Prediction'] == 'Completed' for row in table)} completed · "
+        f"{sum(row['Prediction'] == 'Failed' for row in table)} failed · "
+        f"{sum(row['Compatibility'] == 'unsupported' for row in table)} unsupported"
+    )
+    st.dataframe(pd.DataFrame(table), hide_index=True)
+
+
+def render(
+    root: Path,
+    manifest: dict,
+    proteins: dict,
+    selection: dict,
+    identity: dict,
+    identification_active: bool,
+) -> None:
+    st.subheader("Transmembrane topology")
+    selected = set(selection["included"])
+    included = {key: protein for key, protein in proteins.items() if key in selected}
+    path = jobs.topology_dir(root) / jobs.RESULTS
+    records = _read(path, content_cache.file_stamp(path))
+    job = jobs.status(root)
+    live = job.get("state") in jobs.ACTIVE
+    saved = topology.saved(root)
+    if live:
+        st.info("Topology prediction running.")
+    elif saved:
+        st.success("Topology validated and saved. Structures pending.")
+    elif records:
+        st.info("Topology requires review. Inspect predictions and save the topology preparation.")
+    else:
+        st.info("Topology preparation: pending.")
+    mode = st.radio("Topology acquisition", [REMOTE, LOCAL, UPLOAD], key=f"{root.name}:topology")
+    authorization_needed = mode == REMOTE or (
+        job.get("state") in jobs.RETRYABLE and job["config"]["mode"] == "remote"
+    )
+    fasta, sha256 = _prediction_input(
+        root, tuple(sorted(selected)), content_cache.file_stamp(root / "preparation.json")
+    )
+    authorized = _authorization(root, sha256) if authorization_needed else False
+    _job(root, job, live, authorized)
+    if not live and not identification_active:
+        if mode == UPLOAD:
+            _upload(root)
+        else:
+            _start(root, mode, authorized, sha256)
+    st.download_button("Download FASTA for topology", fasta, file_name="topology_input.fasta")
+    _summary(included, records, identity, job)
+    _review(root, included, records, selection, live or identification_active)
+    if records:
+        st.download_button(
+            "Download TM segment report",
+            partial(topology.segment_report, included, records),
+            file_name="tm_segments.csv",
+        )
+    if st.button(
+        "Save topology preparation",
+        disabled=live or identification_active or not topology.compatible(included, records),
+    ):
+        _act(topology.save, root)
+    if saved:
+        export = datasets.topology_file(saved, manifest["name"])
+        st.download_button(
+            "Download topology predictions", export.read_bytes, file_name=export.name
+        )
+    st.caption(
+        "Structural preparation is the next planned step. Optimization requires usable "
+        "and comparable structures for at least two distinct proteins."
+    )

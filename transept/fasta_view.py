@@ -7,7 +7,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-from transept import content_cache
+from transept import content_cache, topology_view
 from transept import fasta_preparation as preparation
 from transept import identification_jobs as jobs
 from transept.protein_identification import Status
@@ -248,7 +248,13 @@ def _draft(root: Path) -> None:
     active = jobs.active(root)
     st.subheader(manifest["name"])
     st.caption(f"Dataset UUID: {manifest['datasetId']}")
-    st.info("Topology preparation: pending DeepTMHMM integration. Structures: pending.")
+    st.caption("FASTA imported · Sequences validated")
+    if not selection["identify"]:
+        st.caption("Protein identification skipped for unresolved proteins.")
+    elif all(evidence.get(key, {}).get("status") in RECOGNIZED for key in selection["included"]):
+        st.caption("Protein identification completed.")
+    else:
+        st.caption("Protein identification is optional.")
     for warning in manifest["warnings"]:
         st.warning(warning)
     _show_evidence(proteins, evidence, selection)
@@ -261,10 +267,13 @@ def _draft(root: Path) -> None:
         (root / "original.fasta").read_bytes(),
         file_name=manifest["originalFilename"],
     )
-    st.download_button(
-        "Download FASTA for topology",
-        preparation.topology_input(root, selection["included"]),
-        file_name=f"{manifest['name']}.fasta",
+    topology_view.render(
+        root,
+        manifest,
+        proteins,
+        selection,
+        evidence,
+        active,
     )
 
 

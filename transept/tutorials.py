@@ -14,6 +14,7 @@ DIRECTORY = "docs/tutorials"
 OVERVIEW = "overview"
 ADD_YOUR_OWN_PROTEINS = "add-your-own-proteins"
 IMPORT_FASTA = "import-protein-fasta"
+PREDICT_TOPOLOGY = "predicting-transmembrane-topology"
 OPERATORS = "operators"
 RELIABILITY = "is-my-alignment-reliable"
 WHY_SEVERAL_OBJECTIVES = "why-several-objectives"
@@ -31,6 +32,7 @@ SUMMARIES = {
     "add-your-own-proteins": "Add proteins from UniProt or from your files, align them and read "
     "the result, with eight aquaporins.",
     IMPORT_FASTA: "Save a FASTA preparation and optionally verify protein identities.",
+    PREDICT_TOPOLOGY: "Predict or upload topology, review helices, and save a three-line file.",
     "is-my-alignment-reliable": "Read the tracks of support, AlphaFold confidence and "
     "conservation, and check receptors against GPCRdb.",
     "operators": "The crossovers and mutations of the search, their settings, and when each one "
@@ -52,6 +54,7 @@ READING_ORDER = (
     OVERVIEW,
     ADD_YOUR_OWN_PROTEINS,
     IMPORT_FASTA,
+    PREDICT_TOPOLOGY,
     WHY_SEVERAL_OBJECTIVES,
     WHAT_TRANSEPT_OPTIMISES,
     RELIABILITY,
