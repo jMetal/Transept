@@ -314,7 +314,15 @@ def _heatmap(base: Path, name: str, keys: list[str]) -> None:
         )
 
 
-def render(root: Path, bundle: Path, manifest: dict, proteins: dict, identity: dict) -> None:
+def render(
+    root: Path,
+    bundle: Path,
+    manifest: dict,
+    proteins: dict,
+    identity: dict,
+    *,
+    acquisition_only: bool = False,
+) -> None:
     st.subheader("Structural preparation")
     document = workspace.state(root, bundle)
     job = jobs.status(root)
@@ -346,4 +354,5 @@ def render(root: Path, bundle: Path, manifest: dict, proteins: dict, identity: d
     key = st.selectbox("Review structural candidates for", ["", *proteins])
     if key and not document.get("published"):
         _review(root, bundle, document, live, key, proteins[key]["sequence"])
-    _outputs(root, bundle, document, proteins, manifest["name"], live)
+    if not acquisition_only:
+        _outputs(root, bundle, document, proteins, manifest["name"], live)

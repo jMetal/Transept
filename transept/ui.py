@@ -12,6 +12,7 @@ from transept.dataset_check import Level
 HOME = "pages/home.py"
 DATASETS = "pages/datasets.py"
 ADD_DATASET = "pages/add_dataset.py"
+CUSTOM_DATASETS = "pages/custom_datasets.py"
 ALGORITHMS = "pages/algorithms.py"
 NEW_RUN = "pages/new_run.py"
 MONITOR = "pages/monitor.py"

@@ -239,7 +239,7 @@ def _identification_actions(root: Path, proteins: dict, selection: dict, evidenc
         _save_selection(root, selection["included"], False)
 
 
-def _draft(root: Path) -> None:
+def _draft(root: Path, *, sequences_only: bool = False) -> None:
     path = root / "preparation.json"
     manifest = _manifest(path, content_cache.file_stamp(path))
     proteins = {p["internal_id"]: p for p in manifest["proteins"]}
@@ -267,6 +267,8 @@ def _draft(root: Path) -> None:
         (root / "original.fasta").read_bytes(),
         file_name=manifest["originalFilename"],
     )
+    if sequences_only:
+        return
     topology_view.render(
         root,
         manifest,
@@ -279,6 +281,10 @@ def _draft(root: Path) -> None:
         selected = {key: proteins[key] for key in selection["included"]}
         structure_view.render(root, bundle, manifest, selected, evidence)
 
+
+
+def render_sequences(root: Path) -> None:
+    _draft(root, sequences_only=True)
 
 
 def render(name: str) -> None:

@@ -71,6 +71,12 @@ SECTIONS = (
                 ui.ADD_DATASET,
             ),
             Page(
+                "Add your own dataset",
+                ":material/playlist_add:",
+                "Create, edit, resume and publish a custom dataset preparation.",
+                ui.CUSTOM_DATASETS,
+            ),
+            Page(
                 "Algorithms",
                 ":material/category:",
                 "Browse the algorithms, objectives and operators you can optimise with, and the "

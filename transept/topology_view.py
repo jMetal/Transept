@@ -10,7 +10,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from transept import branding, content_cache, datasets, identification_jobs
+from transept import branding, content_cache, identification_jobs
 from transept import fasta_preparation as preparation
 from transept import topology_jobs as jobs
 from transept import topology_predictions as predictions
@@ -325,6 +325,8 @@ def render(
     selection: dict,
     identity: dict,
     identification_active: bool,
+    *,
+    wizard: bool = False,
 ) -> None:
     st.subheader("Transmembrane topology")
     selected = set(selection["included"])
@@ -336,6 +338,11 @@ def render(
     saved = topology.saved(root)
     if live:
         st.info("Topology prediction running.")
+    elif saved and wizard:
+        st.success("Existing validated topology detected. No new prediction is required.")
+        export = topology.file_in(saved, manifest["name"])
+        st.caption(f"{export.name} · {len(included)} proteins")
+        st.code(str(export), language=None)
     elif saved:
         st.success(
             "Topology validated and saved."
@@ -355,7 +362,8 @@ def render(
     )
     authorized = _authorization(root, sha256) if authorization_needed else False
     _job(root, job, live, authorized)
-    if not live and not identification_active:
+    change = not wizard or not saved or st.checkbox("Replace or regenerate topology predictions")
+    if not live and not identification_active and change:
         if mode == UPLOAD:
             _upload(root)
         else:
@@ -375,7 +383,7 @@ def render(
     ):
         _act(topology.save, root)
     if saved:
-        export = datasets.topology_file(saved, manifest["name"])
+        export = topology.file_in(saved, manifest["name"])
         st.download_button(
             "Download topology predictions", export.read_bytes, file_name=export.name
         )
