@@ -63,13 +63,15 @@ def test_should_describe_every_value(run_help):
 def test_should_pass_only_options_that_the_tool_accepts(run_help):
     request = runner.RunRequest(
         dataset="classF",
-        seeds=("mafft", "muscle5"),
+        seeds=("mafft", "internal"),
         run_id="r",
         seed=1,
         mutation_probability=0.2,
         crossover="TM_SAFE_UNIFORM",
     )
-    arguments = runner.command(request, JAR, "data", Path("runs"))
+    arguments = runner.command(
+        request, JAR, "data", Path("runs"), "666eaad8-2f69-4c09-9084-a32a4263d85f"
+    )
     # Negatable options are shown once, as --[no-]option
     accepted = re.sub(r"--\[no-\](\S+?)(?=[\],\s])", r"--\1 --no-\1", run_help)
     for flag in (argument for argument in arguments if argument.startswith("--")):
