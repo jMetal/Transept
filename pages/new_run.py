@@ -5,6 +5,7 @@ import random
 import zipfile
 from collections import Counter
 from datetime import datetime
+from pathlib import Path
 
 import streamlit as st
 
@@ -27,6 +28,7 @@ from transept.configuration import (
     modified_values,
     values_outside_the_space,
 )
+from transept.dataset_identity import seed_cache_root
 from transept.parameter_form import render_configuration_form
 
 st.title("New run")
@@ -108,7 +110,7 @@ for tool in seeds:
 if seeds == [internal_seeds.NAME]:
     st.warning(internal_seeds.advice(available=bool(recommended)), icon=":material/info:")
 if internal_seeds.NAME in seeds:
-    root = settings.runs_root()
+    root = seed_cache_root(settings.runs_root(), current.jar, Path(data_root), dataset)
     columns = st.columns([3, 1])
     stored = internal_seeds.ready(root, dataset)
     if internal_seeds.computing(root, dataset):

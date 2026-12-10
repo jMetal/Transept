@@ -9,6 +9,8 @@ import subprocess
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
+from transept import dataset_identity
+
 HOME_VARIABLE = "TRANSEPT_HOME"
 JAR_VARIABLE = "TRANSEPT_CORE_JAR"
 # make copies the jar to lib/ under a name without version; Maven names it with its version
@@ -265,15 +267,27 @@ def problems(settings: Settings) -> list[str]:
     return found
 
 
-def data_root_of_run(settings: Settings, recorded: str | None, dataset: str) -> str:
+def data_root_of_run(
+    settings: Settings, recorded: str | None, dataset: str, revision: dict | None = None
+) -> str:
     """Returns the data directory of a run: the one it recorded, if it still exists.
 
-    Otherwise, the first repository with a dataset of that name, or an empty string if none has it.
+    For recorded revisions, only exact input matches can be used. Older runs may use the
+    unique repository with the recorded dataset name.
     """
+    if revision is not None:
+        if recorded and dataset_identity.revision_matches(Path(recorded), dataset, revision):
+            return recorded
+        matches = [
+            repository.path for repository in all_repositories(settings)
+            if dataset_identity.revision_matches(Path(repository.path), dataset, revision)
+        ]
+        return matches[0] if len(matches) == 1 else ""
     if recorded and is_repository(recorded):
         return recorded
-    for repository in all_repositories(settings):
-        topology = Path(repository.path) / "sequences" / "tmregions"
-        if (topology / f"{dataset}_predicted_topologies.3line").is_file():
-            return repository.path
-    return recorded or ""
+    matches = [
+        repository.path for repository in all_repositories(settings)
+        if (Path(repository.path) / "sequences" / "tmregions"
+            / f"{dataset}_predicted_topologies.3line").is_file()
+    ]
+    return matches[0] if len(matches) == 1 else recorded or ""

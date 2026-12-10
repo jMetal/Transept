@@ -17,7 +17,7 @@ import threading
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from transept import options, settings, spaces
+from transept import dataset_identity, options, settings, spaces
 
 REQUEST_FILE = "request.json"
 PID_FILE = "pid.txt"
@@ -123,7 +123,9 @@ def job_directory(runs_root: Path, dataset: str, run_id: str) -> Path:
     return runs_root / "jobs" / dataset / run_id
 
 
-def command(request: RunRequest, jar: str, data_root: str, runs_root: Path) -> list[str]:
+def command(
+    request: RunRequest, jar: str, data_root: str, runs_root: Path, dataset_id: str | None = None
+) -> list[str]:
     """Returns the command line of a run."""
     arguments = [
         settings.java_command(),
@@ -153,6 +155,14 @@ def command(request: RunRequest, jar: str, data_root: str, runs_root: Path) -> l
         "--objectives",
         request.objectives,
     ]
+    if dataset_id:
+        arguments += ["--dataset-id", dataset_id]
+    if dataset_id and "internal" in request.seeds:
+        cache = dataset_identity.seed_cache_root(runs_root, jar, Path(data_root), request.dataset)
+        arguments += [
+            "--internal-seeds-directory",
+            str((cache / "internal_seeds" / request.dataset).resolve())
+        ]
     # Always explicit: the default of the tool depends on its version.
     arguments.append("--repair-seeds" if request.repair_seeds else "--no-repair-seeds")
     if request.max_time is None:
@@ -198,11 +208,19 @@ def launch(request: RunRequest, jar: str, data_root: str, runs_root: Path) -> Pa
     job = job_directory(runs_root, request.dataset, request.run_id)
     if results.exists() or job.exists():
         raise FileExistsError(f"Run '{request.run_id}' already exists in {request.dataset}")
+    root = Path(data_root)
+    dataset_id = dataset_identity.identity(
+        runs_root / "dataset-identities",
+        root,
+        request.dataset,
+        managed=root.resolve() == settings.datasets_root().resolve(),
+    )
+    arguments = command(request, jar, data_root, runs_root, dataset_id)
     job.mkdir(parents=True)
     (job / REQUEST_FILE).write_text(json.dumps(asdict(request), indent=2) + "\n", encoding="utf-8")
     with (job / LOG_FILE).open("w", encoding="utf-8") as log:
         process = subprocess.Popen(
-            command(request, jar, data_root, runs_root),
+            arguments,
             cwd=job,
             stdout=log,
             stderr=subprocess.STDOUT,

@@ -11,7 +11,7 @@ import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
-from transept import dataset_check, datasets, distances, internal_seeds
+from transept import dataset_check, dataset_identity, datasets, distances, internal_seeds
 
 DATASET_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 UNSAFE_IN_TOOL_NAME = re.compile(r"[^A-Za-z0-9._-]+")
@@ -257,4 +257,5 @@ def publish(staged: StagedDataset, repository: Path) -> None:
                     f"{target} already exists: move it away, or choose another name."
                 )
             shutil.move(source, target)
+    dataset_identity.identity(repository, repository, name, managed=True)
     shutil.rmtree(staged.root, ignore_errors=True)

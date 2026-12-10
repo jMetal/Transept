@@ -302,12 +302,32 @@ def _show_overview(
     return None
 
 
+def _aggregate_data_root(
+    chosen: series.Series, finished: list[FinishedRun], current: settings.Settings
+) -> str | None:
+    """Resolve data only when the runs refer to the same dataset revision."""
+    revisions = [
+        (runs.metadata(item.run) or {}).get("datasetRevision") for item in finished
+    ]
+    revision = revisions[0]
+    if any(other != revision for other in revisions[1:]):
+        st.warning("These runs used different dataset revisions. Open each run individually.")
+        return None
+    data_root = settings.data_root_of_run(current, chosen.data_root, chosen.dataset, revision)
+    if not data_root:
+        data_root = str(chosen.directory)
+        st.info("The original dataset revision is unavailable. Showing the saved results.")
+    return data_root
+
+
 def _show_aggregate(chosen: series.Series, finished: list[FinishedRun]) -> View | None:
     """Shows the aggregate and returns the alignment of it to analyse: the one picked, else its
     knee (or its best, with one objective); None if it is empty."""
     current = settings.load_settings()
     names = list(finished[0].values.columns)
-    data_root = settings.data_root_of_run(current, chosen.data_root, chosen.dataset)
+    data_root = _aggregate_data_root(chosen, finished, current)
+    if data_root is None:
+        return None
     aggregate = series_analysis.aggregate_front(finished)
     summary = series_analysis.run_summary(finished)
     scores = _reference_metrics(chosen, data_root, current.jar, finished)

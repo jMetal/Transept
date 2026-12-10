@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from transept import runner
+from transept import dataset_identity, runner
 
 OBJECTIVES = ("SOPwTP", "lDDT")
 
@@ -274,15 +274,21 @@ def empty_trash(runs_root: Path) -> int:
 
 
 def finished_runs_of(runs_root: Path, dataset: str, data_root: str) -> list[Run]:
-    """Returns the finished runs of a dataset of a data directory.
-
-    Runs that did not record their data directory count for every dataset with their name.
-    """
+    """Return the finished runs attached to a registered dataset or its historical path."""
+    root = Path(data_root).resolve()
+    dataset_id = dataset_identity.registered_identity(
+        runs_root / "dataset-identities", root, dataset
+    )
     found = []
     for run in list_runs(runs_root):
         if run.dataset != dataset or state(run) != RunState.FINISHED:
             continue
+        recorded_id = (metadata(run) or {}).get("datasetId")
         recorded = config(run).get("dataRoot")
-        if not recorded or Path(recorded).resolve() == Path(data_root).resolve():
+        if recorded_id and dataset_id:
+            attached = recorded_id == dataset_id
+        else:
+            attached = bool(recorded and Path(recorded).resolve() == root)
+        if attached:
             found.append(run)
     return found

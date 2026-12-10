@@ -6,13 +6,11 @@ that each one is computed once. No file of a run is touched.
 
 from __future__ import annotations
 
-import hashlib
-import subprocess
 from pathlib import Path
 
 import pandas as pd
 
-from transept import baselines, datasets, runs, settings
+from transept import baselines, content_cache, datasets, runs, settings
 
 TIMEOUT_SECONDS = 600
 PAIR_F1 = "Pair F1"
@@ -45,14 +43,16 @@ def command(
     ]  # fmt: skip
 
 
-def _fingerprint(jar: str, data_root: str, dataset: str) -> str:
-    reference = datasets.reference_file(data_root, dataset)
-    stat = reference.stat()
-    description = (
-        f"{baselines.jar_fingerprint(jar)}:{reference.resolve()}:{stat.st_size}:{stat.st_mtime_ns}"
+def _fingerprint(jar: str, data_root: str, dataset: str, root: Path, glob: str) -> str:
+    return content_cache.fingerprint(
+        "reference-score",
+        [baselines.jar_fingerprint(jar), str(Path(data_root).resolve()), glob],
+        [
+            datasets.reference_file(data_root, dataset),
+            datasets.topology_file(data_root, dataset),
+            *sorted(root.glob(glob)),
+        ],
     )
-    return hashlib.sha1(description.encode()).hexdigest()[:12]
-
 
 def read_report(report: Path) -> pd.DataFrame:
     """Reads a report: `file`, `status`, `message`, and the metrics of the alignments compared."""
@@ -81,18 +81,15 @@ def _scores(
     jar: str, data_root: str, dataset: str, runs_root: Path, name: str, root: Path, glob: str
 ) -> pd.DataFrame | None:
     """Returns a report, computing it the first time; None if the tool could not compare them."""
-    fingerprint = _fingerprint(jar, data_root, dataset)
+    fingerprint = _fingerprint(jar, data_root, dataset, root, glob)
     report = runs_root / "scores" / dataset / f"{name}-{fingerprint}.csv"
-    if not report.is_file():
-        report.parent.mkdir(parents=True, exist_ok=True)
-        partial = report.with_suffix(".partial")
-        arguments = command(jar, data_root, dataset, root, glob, partial)
-        try:
-            subprocess.run(arguments, capture_output=True, timeout=TIMEOUT_SECONDS, check=True)
-        except (OSError, subprocess.SubprocessError):
-            partial.unlink(missing_ok=True)
-            return None
-        partial.replace(report)
+    if not content_cache.compute_report(
+        report,
+        lambda partial: command(jar, data_root, dataset, root, glob, partial),
+        TIMEOUT_SECONDS,
+        lambda: fingerprint == _fingerprint(jar, data_root, dataset, root, glob),
+    ):
+        return None
     return read_report(report)
 
 

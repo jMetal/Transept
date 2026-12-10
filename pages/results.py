@@ -12,6 +12,7 @@ from transept import (
     analysis,
     baselines,
     charts,
+    dataset_identity,
     datasets,
     ensemble,
     exports,
@@ -262,11 +263,29 @@ def show(row: int | None) -> None:
 
 
 current = settings.load_settings()
-data_root = settings.data_root_of_run(current, config.get("dataRoot"), run.dataset)
+data_root = settings.data_root_of_run(
+    current, config.get("dataRoot"), run.dataset, metadata.get("datasetRevision")
+)
+dataset_available = bool(data_root)
+recorded_id = metadata.get("datasetId")
+if dataset_available and recorded_id and metadata.get("datasetRevision"):
+    registered = dataset_identity.registered_identity(
+        settings.runs_root() / "dataset-identities", Path(data_root), run.dataset
+    )
+    if registered is None and st.button("Link this dataset location to the run’s dataset ID"):
+        if dataset_identity.bind_external(
+            settings.runs_root() / "dataset-identities", Path(data_root), run.dataset, recorded_id
+        ):
+            st.success("Dataset location linked.")
+        else:
+            st.warning("This dataset location already has a different ID.")
+if not dataset_available:
+    data_root = str(run.results)
+    st.info("The original dataset revision is unavailable. Showing the files saved with the run.")
 # Runs of earlier versions used the original lDDT aggregation: their values cannot be compared
 # with seeds scored by the current tool.
 comparable = config.get("lddtAggregation") in (None, "PAIR_MEAN")
-if comparable:
+if comparable and dataset_available:
     with st.spinner("Scoring the seed alignments..."):
         scores = baselines.seed_scores(
             current.jar, data_root, run.dataset, settings.runs_root(),
@@ -277,10 +296,11 @@ if comparable:
             config.get("mappingPolicy", "VERIFIED"),
         )  # fmt: skip
 else:
-    st.info(
-        "This run used the original lDDT aggregation of an earlier version, so the seed "
-        "alignments are not shown: their values would not be comparable."
-    )
+    if not comparable:
+        st.info(
+            "This run used the original lDDT aggregation of an earlier version, so the seed "
+            "alignments are not shown: their values would not be comparable."
+        )
     scores = pd.DataFrame(columns=["method", "SOPwTP", "lDDT"])
     internal = scores
 seeds = scores[scores["method"].isin(config.get("seedMethods", []))]
@@ -631,7 +651,7 @@ if in_aggregate:
     pass  # the aggregate shows the metrics of its alignments, and the best of all the runs
 elif metrics is not None:
     show_against_the_reference(selected)
-elif not reference_scores.has_reference(data_root, run.dataset):
+elif dataset_available and not reference_scores.has_reference(data_root, run.dataset):
     st.caption(
         "This dataset has no reference alignment, so the alignments cannot be evaluated against "
         "one. Add it to see Pair F1, TM-pair F1 and the reference pair-count ratio here."

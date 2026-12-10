@@ -2,24 +2,27 @@
 
 from __future__ import annotations
 
-import hashlib
-import subprocess
 from pathlib import Path
 
 import pandas as pd
 
-from transept import settings
+from transept import content_cache, datasets, settings
 
 TIMEOUT_SECONDS = 600
 
 
 def jar_fingerprint(jar: str) -> str:
-    """Identifies a build of the tool (path, size and modification time of the jar)."""
-    path = Path(jar)
-    stat = path.stat() if path.is_file() else None
-    description = f"{path.resolve()}:{stat.st_size}:{stat.st_mtime_ns}" if stat else str(path)
-    return hashlib.sha1(description.encode()).hexdigest()[:12]
+    """Identifies a build by its contents."""
+    return content_cache.file_digest(Path(jar))
 
+
+def _dataset_files(data_root: str, dataset: str) -> list[Path]:
+    root = Path(data_root)
+    return [
+        datasets.topology_file(root, dataset),
+        *sorted((root / "distances" / dataset).glob("*.csv")),
+        *sorted((root / "alphafold_pdb" / dataset).glob("*.pdb")),
+    ]
 
 def cache_file(
     runs_root: Path, data_root: str, dataset: str, mapping_policy: str, jar: str
@@ -29,8 +32,17 @@ def cache_file(
     The objectives can change between versions of the tool, so the cache depends on the jar; two
     repositories can have datasets with the same name, so it also depends on the data directory.
     """
-    description = f"{jar_fingerprint(jar)}:{Path(data_root).resolve()}"
-    fingerprint = hashlib.sha1(description.encode()).hexdigest()[:12]
+    directory = Path(data_root) / "precomputed" / dataset
+    alignments = sorted(
+        file for file in directory.glob("*") if file.suffix.lower() == ".fasta"
+    )
+    files = [
+        *_dataset_files(data_root, dataset),
+        *alignments,
+    ]
+    fingerprint = content_cache.fingerprint(
+        "baseline", [jar_fingerprint(jar), str(Path(data_root).resolve())], files
+    )
     return runs_root / "baselines" / f"{dataset}-{mapping_policy}-{fingerprint}.csv"
 
 
@@ -61,15 +73,13 @@ def seed_scores(
         A table with the columns `method`, `SOPwTP` and `lDDT`; empty if scoring failed.
     """
     cache = cache_file(runs_root, data_root, dataset, mapping_policy, jar)
-    if not cache.is_file():
-        cache.parent.mkdir(parents=True, exist_ok=True)
-        partial = cache.with_suffix(".partial")
-        arguments = command(jar, data_root, dataset, mapping_policy, partial)
-        try:
-            subprocess.run(arguments, capture_output=True, timeout=TIMEOUT_SECONDS, check=True)
-        except (OSError, subprocess.SubprocessError):
-            return pd.DataFrame(columns=["method", "SOPwTP", "lDDT"])
-        partial.replace(cache)
+    if not content_cache.compute_report(
+        cache,
+        lambda partial: command(jar, data_root, dataset, mapping_policy, partial),
+        TIMEOUT_SECONDS,
+        lambda: cache == cache_file(runs_root, data_root, dataset, mapping_policy, jar),
+    ):
+        return pd.DataFrame(columns=["method", "SOPwTP", "lDDT"])
     table = pd.read_csv(cache)
     table = table[table["status"] == "ok"]
     return table[["method", "SOPwTP", "lDDT"]].reset_index(drop=True)
@@ -97,13 +107,11 @@ def internal_cache_file(
     Besides the build of the tool and the data directory, it depends on the content of the seeds
     (their sha256 in metadata.json), so that runs with the same seeds share it.
     """
-    contents = sorted(
-        entry.get("sha256", "")
-        for entry in metadata.get("seeds", [])
-        if str(entry.get("method", "")).startswith(INTERNAL_PREFIX)
+    fingerprint = content_cache.fingerprint(
+        "internal-baseline",
+        [jar_fingerprint(jar), str(Path(data_root).resolve())],
+        [*_dataset_files(data_root, dataset), *internal_seed_files(metadata)],
     )
-    description = f"{jar_fingerprint(jar)}:{Path(data_root).resolve()}:{':'.join(contents)}"
-    fingerprint = hashlib.sha1(description.encode()).hexdigest()[:12]
     return runs_root / "baselines" / f"{dataset}-internal-{mapping_policy}-{fingerprint}.csv"
 
 
@@ -129,19 +137,19 @@ def internal_seed_scores(
     if not files:
         return empty
     cache = internal_cache_file(runs_root, data_root, dataset, mapping_policy, jar, metadata)
-    if not cache.is_file():
-        cache.parent.mkdir(parents=True, exist_ok=True)
-        partial = cache.with_suffix(".partial")
-        arguments = [
+    if not content_cache.compute_report(
+        cache,
+        lambda partial: [
             *command(jar, data_root, dataset, mapping_policy, partial),
             "--alignments",
             ",".join(str(file) for file in files),
-        ]
-        try:
-            subprocess.run(arguments, capture_output=True, timeout=TIMEOUT_SECONDS, check=True)
-        except (OSError, subprocess.SubprocessError):
-            return empty
-        partial.replace(cache)
+        ],
+        TIMEOUT_SECONDS,
+        lambda: cache == internal_cache_file(
+            runs_root, data_root, dataset, mapping_policy, jar, metadata
+        ),
+    ):
+        return empty
     table = pd.read_csv(cache)
     table = table[table["status"] == "ok"]
     table = table.assign(method=INTERNAL_PREFIX + table["method"].astype(str))
