@@ -17,6 +17,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+biolib = ["pybiolib==1.4.708"]
 dev = [
     "pytest",
     "ruff",

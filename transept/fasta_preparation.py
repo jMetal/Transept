@@ -6,6 +6,7 @@ import hashlib
 import json
 import re
 from collections import defaultdict
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from tempfile import NamedTemporaryFile, TemporaryDirectory
@@ -210,11 +211,11 @@ def preparations() -> list[tuple[Path, str]]:
     return found
 
 
-def topology_input(root: Path, included: list[str]) -> str:
-    """Return FASTA for Phase 4 using the original residues and selected internal identifiers."""
+def topology_input(root: Path, included: Iterable[str], *, manifest: dict | None = None) -> str:
+    """Return FASTA using the original residues and selected internal identifiers."""
     selected = set(included)
     return "".join(
         f">{p['internal_id']}\n{p['sequence'].upper()}\n"
-        for p in read(root / "preparation.json")["proteins"]
+        for p in (manifest or read(root / "preparation.json"))["proteins"]
         if p["internal_id"] in selected
     )
