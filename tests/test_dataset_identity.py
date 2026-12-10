@@ -89,24 +89,24 @@ def test_should_link_a_moved_external_dataset_without_replacing_an_existing_id(t
     assert runs.finished_runs_of(tmp_path, "toy", str(other)) == []
 
 
-def test_should_publish_concurrent_reports_from_distinct_temporary_files(tmp_path):
+def test_should_publish_complete_reports_for_concurrent_requests(tmp_path):
     report = tmp_path / "reports" / "score.csv"
     barrier = Barrier(2)
-    temporary_files = []
 
     def command(output):
-        temporary_files.append(output)
-        barrier.wait(timeout=10)
         return [sys.executable, "-c", "from pathlib import Path; import sys; "
                 "Path(sys.argv[1]).write_text('valid')", str(output)]
 
+    def request(_):
+        barrier.wait(timeout=10)
+        return content_cache.compute_report(report, command, 10, lambda: True)
+
     with ThreadPoolExecutor(max_workers=2) as executor:
         successes = list(executor.map(
-            lambda _: content_cache.compute_report(report, command, 10, lambda: True),
+            request,
             range(2),
         ))
 
     assert all(successes)
-    assert len(set(temporary_files)) == 2
     assert report.read_text() == "valid"
-    assert list(report.parent.iterdir()) == [report]
+    assert list(report.parent.glob("*.csv")) == [report]

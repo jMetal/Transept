@@ -172,5 +172,5 @@ class TestCatalogue:
             ("One", "toy"),
             ("Two", "toy"),
         ]
-        assert entries[0].report.structures == 2
-        assert entries[1].report.status == Status.NOT_USABLE
+        assert dataset_check.check_dataset(data_root, "toy").structures == 2
+        assert dataset_check.check_dataset(twin, "toy").status == Status.NOT_USABLE
