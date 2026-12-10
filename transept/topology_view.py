@@ -337,7 +337,11 @@ def render(
     if live:
         st.info("Topology prediction running.")
     elif saved:
-        st.success("Topology validated and saved. Structures pending.")
+        st.success(
+            "Topology validated and saved."
+            if (root / "structures" / "metadata.json").exists()
+            else "Topology validated and saved. Structures pending."
+        )
     elif records:
         st.info("Topology requires review. Inspect predictions and save the topology preparation.")
     else:
@@ -376,6 +380,6 @@ def render(
             "Download topology predictions", export.read_bytes, file_name=export.name
         )
     st.caption(
-        "Structural preparation is the next planned step. Optimization requires usable "
+        "Continue with structural preparation after saving topology. Optimization requires usable "
         "and comparable structures for at least two distinct proteins."
     )

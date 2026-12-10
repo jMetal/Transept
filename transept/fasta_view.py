@@ -7,7 +7,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-from transept import content_cache, topology_view
+from transept import content_cache, structure_view, topology_preparation, topology_view
 from transept import fasta_preparation as preparation
 from transept import identification_jobs as jobs
 from transept.protein_identification import Status
@@ -275,6 +275,10 @@ def _draft(root: Path) -> None:
         evidence,
         active,
     )
+    if bundle := topology_preparation.saved(root):
+        selected = {key: proteins[key] for key in selection["included"]}
+        structure_view.render(root, bundle, manifest, selected, evidence)
+
 
 
 def render(name: str) -> None:
