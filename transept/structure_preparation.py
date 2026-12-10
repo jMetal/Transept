@@ -15,6 +15,7 @@ from transept import (
     dataset_identity,
     datasets,
     distances,
+    draft_seeds,
     settings,
     structure_mapping,
     topology_jobs,
@@ -34,7 +35,7 @@ def source(root: Path) -> tuple[Path, dict, dict]:
         raise ValueError("Save the current validated topology before preparing structures.")
     manifest, proteins, fasta = topology_jobs.selected(root)
     evidence = preparation.read(bundle / "metadata.json")
-    topology = datasets.topology_file(bundle, manifest["name"])
+    topology = topology_preparation.file_in(bundle, manifest["name"])
     if (
         evidence.get("datasetId") != manifest["datasetId"]
         or evidence.get("inputSha256") != topology_jobs.digest(fasta)
@@ -47,9 +48,44 @@ def source(root: Path) -> tuple[Path, dict, dict]:
 def state(root: Path, bundle: Path) -> dict:
     path = folder(root) / "metadata.json"
     document = preparation.read(path) if path.exists() else {}
-    if document.get("bundle") == bundle.name:
-        return document
-    return {"bundle": bundle.name, "candidates": {}, "selected": {}}
+    current = {"bundle": bundle.name, "candidates": {}, "selected": {}}
+    if not document.get("bundle"):
+        return current
+    if document["bundle"] != bundle.name:
+        previous = bundle.parent / document["bundle"] / "metadata.json"
+        if not previous.is_file():
+            return current
+        old = preparation.read(previous)["proteins"]
+        new = preparation.read(bundle / "metadata.json")["proteins"]
+        keep = {
+            key
+            for key in old.keys() & new.keys()
+            if all(
+                old[key][field] == new[key][field]
+                for field in ("sequenceSha256", "validatedTopology")
+            )
+        }
+        document = {
+            **current,
+            **{
+                field: {key: item for key, item in document.get(field, {}).items() if key in keep}
+                for field in ("candidates", "selected")
+            },
+        }
+    return _check_accessions(root, document)
+
+
+def _check_accessions(root: Path, document: dict) -> dict:
+    path = root / "identification.json"
+    identity = preparation.read(path) if path.exists() else {}
+    for key, selection in list(document["selected"].items()):
+        origin = document["candidates"][key][selection["candidate"]]["origin"]
+        if origin["source"] == "AlphaFold DB" and origin.get("accession") != identity.get(
+            key, {}
+        ).get("accession"):
+            document["selected"].pop(key)
+            document.pop("generated", None)
+    return document
 
 
 def update(root: Path, bundle: Path, document: dict) -> None:
@@ -57,6 +93,18 @@ def update(root: Path, bundle: Path, document: dict) -> None:
         if source(root)[0] != bundle:
             raise ValueError("Topology changed during structural preparation.")
         preparation.write(folder(root) / "metadata.json", document)
+
+
+def candidate_current(root: Path, item: dict) -> bool:
+    directory = folder(root) / "candidates" / item["candidate"]
+    original = directory / f"original{item['suffix']}"
+    if content_cache.file_digest(original) != item["structureSha256"]:
+        return False
+    evidence = directory / "mapping.json"
+    return evidence.is_file() and (
+        not item.get("mappingSha256")
+        or content_cache.file_digest(evidence) == item["mappingSha256"]
+    )
 
 
 def missing_fasta(proteins: dict, selected: dict) -> str:
@@ -129,6 +177,7 @@ def inspect(root: Path, bundle: Path, key: str, data: bytes, suffix: str, origin
         building.rename(storage / candidate)
     return {
         **record,
+        "mappingSha256": content_cache.file_digest(storage / candidate / "mapping.json"),
         "choices": [
             {
                 k: v
@@ -154,7 +203,10 @@ def accept(root: Path, bundle: Path, key: str, candidate: str, chain: int | None
     else:
         if candidate not in document["candidates"].get(key, {}):
             raise ValueError("Candidate does not belong to this protein and topology.")
-        choice = document["candidates"][key][candidate]["choices"][chain]
+        item = document["candidates"][key][candidate]
+        if not candidate_current(root, item):
+            raise ValueError("The original structure or mapping changed. Revalidate the candidate.")
+        choice = item["choices"][chain]
         if not choice["status"].startswith("Exact"):
             raise ValueError("Only unambiguous exact residue correspondence can be accepted.")
         document["selected"][key] = {
@@ -163,10 +215,10 @@ def accept(root: Path, bundle: Path, key: str, candidate: str, chain: int | None
             "at": topology_jobs.now(),
         }
     document.pop("generated", None)
-    update(root, bundle, document)
+    update(root, bundle, _check_accessions(root, document))
 
 
-def _model(root: Path, key: str, selection: dict, stage: Path, name: str) -> dict:
+def _model(root: Path, key: str, selection: dict, stage: Path, name: str, force=False) -> dict:
     candidate = folder(root) / "candidates" / selection["candidate"]
     record = preparation.read(candidate / "mapping.json")
     choice = record.pop("choices")[selection["chain"]]
@@ -182,7 +234,10 @@ def _model(root: Path, key: str, selection: dict, stage: Path, name: str) -> dic
     cache.mkdir(parents=True, exist_ok=True)
     cache_key = content_cache.fingerprint("distances-v1", [normalized_sha, "4", "50"], [])
     target = cache / cache_key
-    if not target.exists():
+    if force:
+        target = stage / ".regenerated" / key
+        distances.write_distances(path, target, "model")
+    elif not target.exists():
         with TemporaryDirectory(dir=cache) as scratch:
             partial = Path(scratch) / "matrix"
             distances.write_distances(path, partial, "model")
@@ -308,7 +363,7 @@ def _verify_core_mappings(engine: dict, evidence: dict) -> None:
             raise ValueError(f"Java did not verify the normalized residue mapping of {key}.")
 
 
-def generate(root: Path, bundle: Path, cancelled=lambda: False) -> None:
+def generate(root: Path, bundle: Path, cancelled=lambda: False, *, force=()) -> None:
     _, manifest, proteins = source(root)
     document = state(root, bundle)
     if len({proteins[key]["sha256"] for key in document["selected"]}) < 2:
@@ -321,14 +376,15 @@ def generate(root: Path, bundle: Path, cancelled=lambda: False) -> None:
         stage = Path(temporary) / final.name
         topology = datasets.topology_file(stage, name)
         topology.parent.mkdir(parents=True)
-        shutil.copyfile(datasets.topology_file(bundle, name), topology)
+        shutil.copyfile(topology_preparation.file_in(bundle, name), topology)
         evidence = {}
         for key, selection in document["selected"].items():
             if cancelled():
                 return
-            evidence[key] = _model(root, key, selection, stage, name)
+            evidence[key] = _model(root, key, selection, stage, name, key in force)
         path = stage / "structure_provenance" / name
         _reports(path, evidence, proteins)
+        shutil.rmtree(stage / ".regenerated", ignore_errors=True)
         engine = _core_check(stage, name)
         _verify_core_mappings(engine, evidence)
         preparation.write(path / "core_validation.json", engine)
@@ -341,12 +397,41 @@ def generate(root: Path, bundle: Path, cancelled=lambda: False) -> None:
     update(root, bundle, document)
 
 
-def publish(root: Path, bundle: Path) -> None:
+def validate_matrices(root: Path, bundle: Path) -> None:
     _, manifest, _ = source(root)
+    name = manifest["name"]
+    document = state(root, bundle)
+    if document.get("published"):
+        raise ValueError("Published scientific inputs are read-only.")
+    if not document.get("generated"):
+        raise ValueError("There is no generated matrix set to check.")
+    base = folder(root) / "validated" / document["generated"]
+    records = base / "structure_provenance" / name
+    engine = preparation.read(records / "core_validation.json")
+    with content_cache.strict_hashes():
+        if not dataset_identity.revision_matches(base, name, engine["datasetRevision"]):
+            raise ValueError(
+                "Matrix files or associated inputs changed. Regenerate the affected files."
+            )
+    report = dataset_builder.dataset_check.check_dataset(base, name, strict=True)
+    if report.status == dataset_builder.dataset_check.Status.NOT_USABLE:
+        raise ValueError("The matrix set did not pass dataset validation.")
+    _verify_core_mappings(
+        _core_check(base, name), preparation.read(records / "structure_provenance.json")
+    )
+
+
+def publish(root: Path, bundle: Path) -> None:
+    _, manifest, proteins = source(root)
     name = manifest["name"]
     document = state(root, bundle)
     if not document.get("generated"):
         raise ValueError("Generate and validate the structural matrices first.")
+    if any(
+        not candidate_current(root, document["candidates"][key][item["candidate"]])
+        for key, item in document["selected"].items()
+    ):
+        raise ValueError("An accepted structural candidate changed. Revalidate before publication.")
     stage = folder(root) / "validated" / document["generated"]
     provenance = stage / "structure_provenance" / name
     engine = preparation.read(provenance / "core_validation.json")
@@ -354,6 +439,7 @@ def publish(root: Path, bundle: Path) -> None:
     with content_cache.strict_hashes():
         if not dataset_identity.revision_matches(stage, name, revision):
             raise ValueError("Structural inputs changed after core validation.")
+    draft_seeds.install(root, stage, name, proteins, document["selected"])
     report = dataset_builder.dataset_check.check_dataset(stage, name, strict=True)
     dataset_builder.publish(
         dataset_builder.StagedDataset(name, stage, report, ()),

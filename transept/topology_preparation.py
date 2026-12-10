@@ -181,16 +181,32 @@ def saved(root: Path) -> Path | None:
         return None
     record = preparation.read(pointer)
     if record["selectionSha256"] != content_cache.file_digest(root / "selection.json"):
-        return None
+        if record.get("inputSha256") != jobs.digest(jobs.selected(root)[2]):
+            return None
     if record["resultsSha256"] != content_cache.file_digest(folder / jobs.RESULTS):
         return None
     directory = folder / "validated" / record["bundleId"]
-    return directory if directory.is_dir() else None
+    if not directory.is_dir():
+        return None
+    manifest = preparation.read(root / "preparation.json")
+    evidence = preparation.read(directory / "metadata.json")
+    path = datasets.topology_file(directory, evidence.get("datasetName", manifest["name"]))
+    if content_cache.file_digest(path) != evidence.get("topologySha256"):
+        return None
+    return directory
+
+
+def file_in(bundle: Path, name: str) -> Path:
+    """Locate the original saved filename after an editable revision is renamed."""
+    evidence = preparation.read(bundle / "metadata.json")
+    return datasets.topology_file(bundle, evidence.get("datasetName", name))
 
 
 def save(root: Path) -> Path:
     """Publish a revision atomically inside the draft, using the future dataset layout."""
     with jobs.locked(root, selection=True):
+        if current := saved(root):
+            return current
         manifest, proteins, fasta = jobs.selected(root)
         records = jobs.results(root)
         if not compatible(proteins, records):
@@ -204,6 +220,7 @@ def save(root: Path) -> Path:
         record = {
             "format": 1,
             "bundleId": target.name,
+            "datasetName": manifest["name"],
             "datasetId": manifest["datasetId"],
             "inputSha256": jobs.digest(fasta),
             "savedAt": jobs.now(),

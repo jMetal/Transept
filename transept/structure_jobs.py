@@ -182,6 +182,9 @@ def _remote(job: dict, protein: dict, candidates: dict):
 
 
 def _acquire(root, bundle, key, protein, job, work, document, cancelled) -> None:
+    if job["mode"] == "revalidate":
+        _reuse_original(root, bundle, key, job, document)
+        return
     candidates = document["candidates"].setdefault(key, {})
     if job["mode"] == "upload":
         for row in job["files"]:
@@ -206,6 +209,29 @@ def _acquire(root, bundle, key, protein, job, work, document, cancelled) -> None
             root, bundle, key, candidates, _download(origin), providers.suffix(origin), origin
         )
         workspace.update(root, bundle, document)
+
+
+def _reuse_original(root, bundle, key, job, document) -> None:
+    old = job["options"]["candidates"][key]
+    directory = workspace.folder(root) / "candidates" / old["candidate"]
+    record = preparation.read(directory / "mapping.json")
+    data = (directory / f"original{record['suffix']}").read_bytes()
+    if topology_jobs.digest(data) != record["structureSha256"]:
+        raise ValueError("The saved original structural file changed.")
+    item = workspace.inspect(root, bundle, key, data, record["suffix"], record["origin"])
+    document["candidates"].setdefault(key, {})[item["candidate"]] = item
+    previous = record["choices"][old["chain"]]
+    for index, choice in enumerate(item["choices"]):
+        if (choice["model"], choice["chain"]) == (previous["model"], previous["chain"]):
+            if choice["status"].startswith("Exact"):
+                document["selected"][key] = {
+                    "candidate": item["candidate"],
+                    "chain": index,
+                    "at": topology_jobs.now(),
+                }
+            break
+    document.pop("generated", None)
+    workspace.update(root, bundle, workspace._check_accessions(root, document))
 
 
 def _diagnostic(error: Exception) -> str:
@@ -236,7 +262,10 @@ def _work(root, bundle, proteins, job, work, path, cancelled) -> None:
         _pae(root, bundle, job, cancelled)
         return
     if job["mode"] == "matrices":
-        workspace.generate(root, bundle, cancelled)
+        workspace.generate(root, bundle, cancelled, force=job["options"].get("force", ()))
+        return
+    if job["mode"] == "validate-matrices":
+        workspace.validate_matrices(root, bundle)
         return
     if job["mode"] == "publish":
         if cancelled():
@@ -302,7 +331,11 @@ def process(root: Path) -> None:
         if bundle.name != job["bundle"]:
             raise ValueError("The topology changed before this job started.")
         _dispatch(root, bundle, proteins, job, work, path, cancelled)
-        if not cancelled() and not job["errors"] and job["mode"] in {"matrices", "publish", "pae"}:
+        if (
+            not cancelled()
+            and not job["errors"]
+            and job["mode"] in {"matrices", "validate-matrices", "publish", "pae"}
+        ):
             job["done"] = job["targets"]
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
         job["errors"]["job"] = _diagnostic(error)
