@@ -62,3 +62,21 @@ def test_should_reproduce_the_matrices_of_the_example(tmp_path: Path):
         assert (tmp_path / f"{model.stem}_idx.csv").read_text().split() == (
             expected / f"{model.stem}_idx.csv"
         ).read_text().split()
+
+
+@pytest.mark.parametrize("invalid", ["NaN", "inf", "-1"])
+def test_should_reject_invalid_matrix_values(tmp_path: Path, invalid: str):
+    matrix = tmp_path / "p_D.csv"
+    index = tmp_path / "p_idx.csv"
+    matrix.write_text(f"0,{invalid}\n{invalid},0\n")
+    index.write_text("1\n2\n")
+    with pytest.raises(distances.StructureError):
+        distances.read_distances(matrix, index)
+
+
+def test_should_select_chain_a_even_if_it_is_not_first(tmp_path: Path):
+    model = tmp_path / "p.pdb"
+    first = pdb_text(3).replace(" A", " B")
+    model.write_text(first.removesuffix("END\n") + pdb_text(2))
+    distances.write_distances(model, tmp_path, "p")
+    assert (tmp_path / "p_idx.csv").read_text().split() == ["1", "2"]

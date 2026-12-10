@@ -71,8 +71,8 @@ def data_root(tmp_path: Path) -> Path:
     (root / "precomputed" / "toy" / "baselines.csv").write_text("not a seed\n")
     (root / "distances" / "toy").mkdir(parents=True)
     for protein in ("p1", "p2"):  # p3 has no structure
-        (root / "distances" / "toy" / f"{protein}_D.csv").write_text("0\n")
-        (root / "distances" / "toy" / f"{protein}_idx.csv").write_text("1\n")
+        (root / "distances" / "toy" / f"{protein}_D.csv").write_text("0,3\n3,0\n")
+        (root / "distances" / "toy" / f"{protein}_idx.csv").write_text("1\n2\n")
     return root
 
 

@@ -69,7 +69,7 @@ class TestStage:
         staged = stage(tmp_path, structures=(P1, Source("AF-P1-F1.pdb", pdb_text(3).encode())))
 
         # Assert
-        assert staged.report.status == Status.WARNINGS
+        assert staged.report.status == Status.NOT_USABLE
         assert any("AF-P1-F1.pdb" in note for note in staged.notes)
 
     def test_should_report_a_structure_it_cannot_read(self, tmp_path: Path):

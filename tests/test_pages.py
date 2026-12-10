@@ -162,6 +162,7 @@ class TestResultsAgainstTheReference:
                 reference_scores.TM_PAIR_F1: [0.9] * len(rows),
                 reference_scores.TM_GAP_RATE: [0.01] * len(rows),
                 reference_scores.COVERAGE: [0.8] * len(rows),
+                reference_scores.PAIR_RECALL: [0.8] * len(rows),
             }
         )
 
@@ -195,7 +196,7 @@ class TestResultsAgainstTheReference:
         heading = next(title for title in titles if "against the reference" in title)
         assert heading.startswith("MSASol")
         labels = [element.label for element in app.metric]
-        assert {"Pair F1", "TM-pair F1", "TM-gap rate", "Coverage"} <= set(labels)
+        assert set(reference_scores.METRICS) <= set(labels)
         comparison = next(f.value for f in app.dataframe if "alignment" in f.value.columns)
         assert "MSASol1 (best of this run)" in list(comparison["alignment"])
         assert "seed: mafft" in list(comparison["alignment"])
@@ -839,7 +840,7 @@ class TestDatasets:
         assert table["Structures"][0] == "2/3"
         assert table["Status"][0] == "Ready, with warnings"
         assert "toy · Toy" in [element.value for element in app.subheader]
-        assert "1 of 3 proteins have no distances" in texts(app)
+        assert "1 of 3 proteins have missing or invalid distances" in texts(app)
 
     def test_should_add_a_repository_and_refuse_a_wrong_directory(self, configured, tmp_path: Path):
         # Arrange
@@ -1012,7 +1013,7 @@ class TestAddDataset:
 
         # Assert
         assert not app.exception
-        assert "No protein has distances" in texts(app)
+        assert "lDDT requires at least two usable protein structures" in texts(app)
         assert next(b for b in app.button if b.label == "Add to My datasets").disabled
 
     def test_should_explain_why_the_files_cannot_make_a_dataset(self, configured, uploads):
@@ -1312,7 +1313,7 @@ class TestNewRun:
 
         # Assert
         assert not app.exception
-        assert "No protein has distances" in texts(app)
+        assert "lDDT requires at least two usable protein structures" in texts(app)
         assert not [button for button in app.button if button.label == "Launch"]
 
     def test_should_offer_the_datasets_and_default_seeds(self, configured):
@@ -1391,7 +1392,7 @@ class TestNewRun:
         # Assert
         assert "broken" not in app.multiselect[0].options
         assert "residue 8 of 'p2'" in texts(app)
-        assert "1 of 3 proteins have no structure" in texts(app)
+        assert "1 of 3 proteins have missing or invalid structure" in texts(app)
         assert "3 proteins" in texts(app)
 
     def test_should_warn_about_the_known_issues_of_caretta(self, configured):
@@ -2070,7 +2071,10 @@ class TestResultsTools:
     def test_should_compare_the_selected_alignment_with_the_seeds_of_the_run(self, finished):
         # Assert: only the seeds of the run (mafft, kalign), not every precomputed alignment
         assert not finished.exception
-        seeds = finished.dataframe[1].value
+        seeds = next(
+            table.value for table in finished.dataframe
+            if "method" in table.value.columns
+        )
         assert sorted(seeds["method"]) == ["kalign", "mafft"]
         assert "against the seed alignments" in "\n".join(h.value for h in finished.subheader)
 
@@ -2112,7 +2116,10 @@ class TestResultsTools:
 
         # Assert: the seed is compared with the selected alignment, and drawn in the chart
         assert not app.exception
-        seeds = app.dataframe[1].value
+        seeds = next(
+            table.value for table in app.dataframe
+            if "method" in table.value.columns
+        )
         assert list(seeds["method"]) == ["internal:biojava-g20x2"]
 
     def test_should_colour_the_alignment_by_what_biologists_ask(self, finished):

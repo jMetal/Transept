@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+from conftest import ALIGNMENTS, pdb_text
+
 from transept import dataset_check, datasets, settings
 from transept.dataset_check import Level, Status
 
@@ -12,11 +14,11 @@ def level_of(report: dataset_check.DatasetReport, name: str) -> Level:
 
 def write_structures(root: Path, proteins: tuple[str, ...] = ("p1", "p2", "p3")) -> None:
     for protein in proteins:
-        (root / "distances" / "toy" / f"{protein}_D.csv").write_text("0\n")
-        (root / "distances" / "toy" / f"{protein}_idx.csv").write_text("1\n")
+        (root / "distances" / "toy" / f"{protein}_D.csv").write_text("0,3\n3,0\n")
+        (root / "distances" / "toy" / f"{protein}_idx.csv").write_text("1\n2\n")
         models = root / "alphafold_pdb" / "toy"
         models.mkdir(parents=True, exist_ok=True)
-        (models / f"{protein}.pdb").write_text("ATOM\n")
+        (models / f"{protein}.pdb").write_text(pdb_text(2, "AC"))
 
 
 def remove_invalid_seeds(root: Path) -> None:
@@ -30,7 +32,8 @@ class TestCheckDataset:
         remove_invalid_seeds(data_root)
         reference = datasets.reference_file(data_root, "toy")
         reference.parent.mkdir(parents=True)
-        reference.write_text(">p1\nA\n")
+        reference.write_text("".join(f">p{i + 1}\n{row}\n"
+                                     for i, row in enumerate(ALIGNMENTS["mafft"])))
 
         # Act
         report = dataset_check.check_dataset(data_root, "toy")
@@ -72,8 +75,8 @@ class TestCheckDataset:
     def test_should_not_warn_without_a_reference_or_a_model(self, data_root: Path):
         # Arrange: distances, but no models and no reference
         for protein in ("p3",):
-            (data_root / "distances" / "toy" / f"{protein}_D.csv").write_text("0\n")
-            (data_root / "distances" / "toy" / f"{protein}_idx.csv").write_text("1\n")
+            (data_root / "distances" / "toy" / f"{protein}_D.csv").write_text("0,3\n3,0\n")
+            (data_root / "distances" / "toy" / f"{protein}_idx.csv").write_text("1\n2\n")
         remove_invalid_seeds(data_root)
 
         # Act
@@ -95,6 +98,20 @@ class TestCheckDataset:
         # Assert
         assert report.status == Status.NOT_USABLE
         assert level_of(report, "Structures") == Level.ERROR
+
+    def test_should_reject_one_structure(self, data_root: Path):
+        (data_root / "distances" / "toy" / "p2_D.csv").unlink()
+        report = dataset_check.check_dataset(data_root, "toy")
+        assert report.status == Status.NOT_USABLE
+        assert report.structures == 1
+
+    def test_should_reject_invalid_reference(self, data_root: Path):
+        reference = datasets.reference_file(data_root, "toy")
+        reference.parent.mkdir(parents=True)
+        reference.write_text(">p1\nA\n")
+        report = dataset_check.check_dataset(data_root, "toy")
+        assert report.status == Status.NOT_USABLE
+        assert not report.reference
 
     def test_should_not_fail_on_a_broken_topology(self, data_root: Path):
         # Arrange
