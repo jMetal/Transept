@@ -20,6 +20,8 @@ each NPA in one column.
 If you have unaligned protein sequences without topology, start with
 [Import protein FASTA](import-protein-fasta.md). Use UniProt accessions as FASTA identifiers
 whenever possible to simplify identification and model retrieval. Custom identifiers are supported.
+For sequence-first topology prediction, see [the DeepTMHMM tutorial](predicting-transmembrane-topology.md)
+for the optional BioLib installation, token setup and offline alternatives.
 
 ## Step 1: get the proteins
 

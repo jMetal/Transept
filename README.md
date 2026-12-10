@@ -98,6 +98,34 @@ environment) and `make core` (it rebuilds the jar) in `Transept`.
 If you already have the jar (`transept-core-<version>-jar-with-dependencies.jar`), you do not need
 Transept-core: run `make setup JAR=/path/to/the.jar` instead.
 
+### Optional BioLib support for DeepTMHMM
+
+The standard application does not require BioLib (`python -m pip install .` from the checkout).
+For hosted topology prediction, install the optional client in the `transept` environment:
+
+```bash
+conda activate transept
+cd ~/Transept
+python -m pip install '.[biolib]'
+```
+
+For development, use `python -m pip install -e '.[biolib]'`. This extra pins the SDK to
+`pybiolib==1.4.708`. Create a [BioLib account](https://biolib.com/) and obtain an
+[API token](https://biolib.com/settings/api-tokens/). Configure it before starting the server:
+
+```bash
+read -rsp 'BioLib token: ' BIOLIB_TOKEN
+printf '\n'
+export BIOLIB_TOKEN
+make run
+```
+
+Restart any already-running server. Token presence is not proof of authentication. Do not
+commit or display credentials. See the [topology tutorial](docs/tutorials/predicting-transmembrane-topology.md)
+for verification, secure persistence, troubleshooting and offline alternatives. Local and offline
+prediction modes do not need the SDK or a token. Docker users must configure the SDK and token
+inside their container; these host Conda commands do not modify the Docker image.
+
 ### Your first run
 
 1. **Home** should say _Ready_, with the Java version and _1 dataset in 1 repository_ (the

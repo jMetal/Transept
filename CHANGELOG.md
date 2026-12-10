@@ -6,6 +6,9 @@ All notable changes to Transept are recorded here. The format follows
 
 ## [Unreleased]
 
+- Show local BioLib SDK and token configuration status before remote topology prediction,
+  and provide safe diagnostics and step-by-step authentication instructions.
+
 - Prepare topology from FASTA with BioLib DeepTMHMM, a local DeepTMHMM installation, or offline
   three-line uploads. Review sequence correspondence and TM segments, then save a validated
   topology bundle while the draft awaits structures.

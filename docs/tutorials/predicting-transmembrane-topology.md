@@ -19,21 +19,101 @@ uploaded sequence in uppercase, including mutations and isoforms, and require no
 Download **FASTA for topology** to run the same input independently. The internal IDs in this file
 are the IDs expected in downloaded or uploaded predictions.
 
-## 2. Choose where to predict
+## 2. Set up BioLib for remote predictions (optional)
+
+1. Open [BioLib](https://biolib.com/) and sign in or create an account.
+2. Open [API tokens](https://biolib.com/settings/api-tokens/) in your signed-in account,
+   create a token and copy it securely. The [official SDK login guide](https://biolib.com/docs/using-applications/python/#login)
+   links to this page. No token is needed for local prediction or offline uploads.
+3. From the Transept checkout, install the optional SDK in the same Conda environment used
+   by Streamlit. The `biolib` extra pins `pybiolib==1.4.708`; the remote application is pinned
+   separately to DeepTMHMM 1.0.24.
+
+   ```bash
+   conda activate transept
+   cd ~/Transept
+   python -m pip install '.[biolib]'
+   ```
+
+   For a development checkout, use `python -m pip install -e '.[biolib]'` so detached workers
+   started outside the checkout import the current source.
+   For standard installation without the SDK, use `python -m pip install .`.
+4. In Bash on Ubuntu or WSL2, enter the token without displaying it or writing it into
+   shell history. Stop any existing Streamlit server before restarting it.
+
+   ```bash
+   read -rsp 'BioLib token: ' BIOLIB_TOKEN
+   printf '\n'
+   export BIOLIB_TOKEN
+   ```
+
+5. Check the SDK and the presence of the environment variable without displaying the token.
+
+   ```bash
+   python -c "from importlib.metadata import version; print(version('pybiolib'))"
+   python -c 'import os; print("Token configured" if os.getenv("BIOLIB_TOKEN", "").strip() else "Token missing")'
+   ```
+
+   Presence does not prove authentication. The first authorized remote request tests access.
+6. Start the server from the same terminal with `make run`. Its child prediction workers
+   inherit the environment. A different terminal or already-running server does not receive
+   the new variable automatically. Configure it again after opening a new shell.
+7. In **Add dataset → From FASTA sequences**, reopen your preparation, choose
+   **Predict with DeepTMHMM — recommended**, check the SDK and token status, authorize the
+   sequence transfer and press **Predict transmembrane topology**. Review the job details,
+   refresh the status, review the predicted helices and save the topology preparation.
+
+### Optional persistent configuration
+
+Prefer an OS secret manager. Alternatively, on a trusted single-user Linux host, store the
+raw token in a protected local file outside the checkout (not on a shared Windows mount).
+The following commands replace an existing token file; never use them with shell tracing enabled.
+
+```bash
+mkdir -p ~/.config/transept
+chmod 700 ~/.config/transept
+read -rsp 'BioLib token: ' BIOLIB_TOKEN
+printf '\n'
+(umask 077; touch ~/.config/transept/biolib-token; chmod 600 ~/.config/transept/biolib-token; printf '%s\n' "$BIOLIB_TOKEN" > ~/.config/transept/biolib-token)
+unset BIOLIB_TOKEN
+```
+
+In a new Bash terminal, load the token without sourcing executable shell code:
+
+```bash
+conda activate transept
+cd ~/Transept
+IFS= read -r BIOLIB_TOKEN < ~/.config/transept/biolib-token
+export BIOLIB_TOKEN
+make run
+```
+
+Do not commit tokens, print them in logs, pass them as command-line arguments, or store them in
+scientific metadata. Revoke and replace any exposed token. For a container, the SDK and token
+must be available inside the container; the host Conda installation does not install them there.
+
+### Troubleshooting
+
+| Problem | What to do |
+| --- | --- |
+| SDK missing | Install the `biolib` extra in the server's environment. |
+| Token missing | Export `BIOLIB_TOKEN` and restart Streamlit from that shell. |
+| Invalid or expired token / authentication failed | Create a valid token and restart the server. |
+| Access denied | Check account and application permissions. |
+| Streamlit is already running | Stop it and restart it with the configured environment. |
+| Rate limit, account quota or provider queue | Check the BioLib account and wait or retry as appropriate. |
+| Network or provider failure | Check connectivity and provider status; inspect existing jobs before retrying. |
+| No Internet | Upload existing `.3line` predictions. |
+| Confidential sequences | Use an authorized local installation or offline upload. |
+
+## 3. Choose where to predict
 
 DeepTMHMM uses a protein language model and a topology model to assign a protein type and a label
 to each residue. Select one of these routes in **Transmembrane topology**.
 
-- **Predict with DeepTMHMM — recommended** sends batches to BioLib's DeepTMHMM 1.0.24 app. Install
-  the optional SDK in the environment that runs Streamlit:
-
-  ```sh
-  conda activate transept
-  python -m pip install -e '.[biolib]'
-  ```
-
-  Supply `BIOLIB_TOKEN` through the environment or your secret manager before starting Streamlit.
-  Use a token from your BioLib account. Review the submission notice and check the authorization
+- **Predict with DeepTMHMM — recommended** sends batches to BioLib's DeepTMHMM 1.0.24 app.
+  Follow the setup instructions above before starting Streamlit. Review the submission notice
+  and check the authorization
   checkbox before pressing **Predict transmembrane topology**. BioLib receives the sequences and
   internal IDs and applies its own retention, usage and account policies. For confidential or
   unpublished sequences, consider the two offline routes. [BioLib Python SDK](https://biolib.com/docs/using-applications/python/) · [BioLib data security](https://biolib.com/docs/using-applications/data-security/)
@@ -52,7 +132,7 @@ to each residue. Select one of these routes in **Transmembrane topology**.
   reports such as `TMRs.gff3` and report the version if you know it. Press **Validate uploaded
   topology**. A prediction must identify the same original protein and reproduce its full sequence.
 
-## 3. Resume a prediction
+## 4. Resume a prediction
 
 You can leave the page while a worker runs. Reopen the same FASTA preparation and press
 **Refresh topology status**. Progress counts verified sequences across batches. **Retry failed
@@ -63,7 +143,7 @@ BioLib** to ask the provider to cancel as well. Check the job details for confir
 Identical sequences reuse verified predictions for the same execution mode, model configuration
 and release, even across different IDs. Each result identifies its source and cache status.
 
-## 4. Check the proteins and helices
+## 5. Check the proteins and helices
 
 | Label | Meaning |
 |---|---|
@@ -87,7 +167,7 @@ upload a corrected annotation with its scientific justification. At least two co
 must remain. Predicted labels and boundaries are hypotheses about the supplied sequence and
 may differ from experimental or benchmark annotations.
 
-## 5. Save the topology preparation
+## 6. Save the topology preparation
 
 Press **Save topology preparation**, then **Download topology predictions**. The filename is
 `<dataset_name>_predicted_topologies.3line`. Every record has an internal ID and classification,

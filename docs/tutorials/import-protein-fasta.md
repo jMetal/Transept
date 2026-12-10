@@ -58,6 +58,10 @@ sequences and Transept-compatible identifiers.
 
 ## Step 4. Predict and review topology
 
+For hosted prediction, install the optional `biolib` extra and configure `BIOLIB_TOKEN` before
+starting Streamlit. See the setup steps in the topology tutorial below; local and offline
+routes require neither a BioLib account nor its SDK.
+
 In **Transmembrane topology**, choose BioLib, a local DeepTMHMM installation, or an offline
 three-line upload. Review the results against the original FASTA and save a validated topology
 preparation. Follow [Predicting transmembrane topology with DeepTMHMM](predicting-transmembrane-topology.md).

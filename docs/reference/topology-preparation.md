@@ -12,6 +12,21 @@ Phase 4 adds a `topology/` subtree to each existing
 | `validated/<bundle ID>/` | Saved FASTA, summary, segment report, per-protein evidence and export at `sequences/tmregions/<dataset_name>_predicted_topologies.3line` |
 | `metadata.json` | Pointer to the current validated revision, tied to the selection and result files |
 
+## Installation and credentials
+
+The optional `biolib` extra in `pyproject.toml` pins `pybiolib==1.4.708`. Install it in the
+server environment with `python -m pip install '.[biolib]'` (or `-e '.[biolib]'` for development).
+The SDK and `BIOLIB_TOKEN` are not required for the local or offline modes. Create a token from
+[BioLib account settings](https://biolib.com/settings/api-tokens/); consult the
+[official SDK guide](https://biolib.com/docs/using-applications/python/).
+The server and detached worker inherit the variable from the launch environment. Restart the
+server after configuring or rotating it. The UI checks SDK discovery and token presence locally,
+without network access or showing the value. These checks do not establish authentication.
+See the [topology tutorial](../tutorials/predicting-transmembrane-topology.md) for the complete
+configuration and troubleshooting procedure. Structured authentication, access, rate-limit and
+service errors are mapped to fixed diagnostic messages when a status code is available; other
+SDK failures use a generic safe message. Provider exception text is not published.
+
 ## Prediction and validation
 
 The remote adapter uses the optional `pybiolib` Python SDK and targets
