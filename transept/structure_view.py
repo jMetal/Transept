@@ -322,8 +322,11 @@ def render(
     identity: dict,
     *,
     acquisition_only: bool = False,
+    mode_override: str | None = None,
+    show_acquisition: bool = True,
 ) -> None:
-    st.subheader("Structural preparation")
+    if not acquisition_only:
+        st.subheader("Structural preparation")
     document = workspace.state(root, bundle)
     job = jobs.status(root)
     live = job.get("status") in jobs.ACTIVE
@@ -333,13 +336,19 @@ def render(
     )
     if len(document["selected"]) < len(proteins):
         st.warning("Structural coverage is partial. lDDT describes comparable mapped residues.")
-    mode = st.radio(
-        "Structural acquisition",
-        [ALPHAFOLD, UPLOAD, RCSB, EXPORT],
-        key=f"{root.name}:structural-mode",
+    mode = (
+        mode_override
+        if mode_override is not None
+        else st.radio(
+            "Structural acquisition",
+            [ALPHAFOLD, UPLOAD, RCSB, EXPORT],
+            key=f"{root.name}:structural-mode",
+        )
+        if show_acquisition
+        else None
     )
     authorized = False
-    if not live and not document.get("published"):
+    if show_acquisition and not live and not document.get("published"):
         authorized = _acquire(root, mode, proteins, document)
     _progress(root, job, live, authorized)
     st.download_button(

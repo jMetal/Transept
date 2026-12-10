@@ -327,8 +327,9 @@ def render(
     identification_active: bool,
     *,
     wizard: bool = False,
+    wizard_panel: str = "Prediction",
 ) -> None:
-    st.subheader("Transmembrane topology")
+    _heading(wizard)
     selected = set(selection["included"])
     included = {key: protein for key, protein in proteins.items() if key in selected}
     path = jobs.topology_dir(root) / jobs.RESULTS
@@ -336,23 +337,20 @@ def render(
     job = jobs.status(root)
     live = job.get("state") in jobs.ACTIVE
     saved = topology.saved(root)
-    if live:
-        st.info("Topology prediction running.")
-    elif saved and wizard:
-        st.success("Existing validated topology detected. No new prediction is required.")
-        export = topology.file_in(saved, manifest["name"])
-        st.caption(f"{export.name} · {len(included)} proteins")
-        st.code(str(export), language=None)
-    elif saved:
-        st.success(
-            "Topology validated and saved."
-            if (root / "structures" / "metadata.json").exists()
-            else "Topology validated and saved. Structures pending."
-        )
-    elif records:
-        st.info("Topology requires review. Inspect predictions and save the topology preparation.")
-    else:
-        st.info("Topology preparation: pending.")
+    if wizard and _render_wizard_panel(
+        wizard_panel,
+        root,
+        manifest,
+        saved,
+        included,
+        identity,
+        job,
+        records,
+        selection,
+        live or identification_active,
+    ):
+        return
+    _show_status(root, manifest, included, saved, records, live, wizard)
     mode = st.radio("Topology acquisition", [REMOTE, LOCAL, UPLOAD], key=f"{root.name}:topology")
     authorization_needed = mode == REMOTE or (
         job.get("state") in jobs.RETRYABLE and job["config"]["mode"] == "remote"
@@ -361,21 +359,71 @@ def render(
         root, tuple(sorted(selected)), content_cache.file_stamp(root / "preparation.json")
     )
     authorized = _authorization(root, sha256) if authorization_needed else False
+    _prediction_content(
+        root,
+        manifest,
+        included,
+        identity,
+        selection,
+        records,
+        saved,
+        job,
+        live,
+        identification_active,
+        mode,
+        authorized,
+        fasta,
+        sha256,
+        wizard,
+    )
+
+
+def _show_status(root, manifest, included, saved, records, live, wizard):
+    if live:
+        st.info("Topology prediction running.")
+    elif saved and wizard:
+        st.success("Existing validated topology detected. No new prediction is required.")
+        export = topology.file_in(saved, manifest["name"])
+        st.caption(f"{export.name} · {len(included)} proteins")
+        st.code(str(export), language=None)
+    elif saved:
+        label = (
+            "Topology validated and saved."
+            if (root / "structures" / "metadata.json").exists()
+            else "Topology validated and saved. Structures pending."
+        )
+        st.success(label)
+    elif records:
+        st.info("Topology requires review. Inspect predictions and save the topology preparation.")
+    else:
+        st.info("Topology preparation: pending.")
+
+
+def _prediction_content(
+    root,
+    manifest,
+    included,
+    identity,
+    selection,
+    records,
+    saved,
+    job,
+    live,
+    identification_active,
+    mode,
+    authorized,
+    fasta,
+    sha256,
+    wizard,
+):
     _job(root, job, live, authorized)
     change = not wizard or not saved or st.checkbox("Replace or regenerate topology predictions")
     if not live and not identification_active and change:
-        if mode == UPLOAD:
-            _upload(root)
-        else:
-            _start(root, mode, authorized, sha256)
+        _run_prediction(root, mode, authorized, sha256)
     st.download_button("Download FASTA for topology", fasta, file_name="topology_input.fasta")
-    _summary(included, records, identity, job)
-    _review(root, included, records, selection, live or identification_active)
-    if records:
-        st.download_button(
-            "Download TM segment report",
-            partial(topology.segment_report, included, records),
-            file_name="tm_segments.csv",
+    if not wizard:
+        _legacy_results(
+            root, included, identity, selection, records, job, live, identification_active
         )
     if st.button(
         "Save topology preparation",
@@ -384,10 +432,87 @@ def render(
         _act(topology.save, root)
     if saved:
         export = topology.file_in(saved, manifest["name"])
-        st.download_button(
-            "Download topology predictions", export.read_bytes, file_name=export.name
-        )
+        st.download_button("Download topology predictions", export.read_bytes, export.name)
     st.caption(
         "Continue with structural preparation after saving topology. Optimization requires usable "
         "and comparable structures for at least two distinct proteins."
     )
+
+
+def _run_prediction(root, mode, authorized, sha256):
+    if mode == UPLOAD:
+        _upload(root)
+    else:
+        _start(root, mode, authorized, sha256)
+
+
+def _legacy_results(root, included, identity, selection, records, job, live, identification_active):
+    _summary(included, records, identity, job)
+    _review(root, included, records, selection, live or identification_active)
+    if records:
+        st.download_button(
+            "Download TM segment report",
+            partial(topology.segment_report, included, records),
+            file_name="tm_segments.csv",
+        )
+
+
+def _render_wizard_panel(
+    panel: str,
+    root: Path,
+    manifest: dict,
+    saved: Path | None,
+    included: dict,
+    identity: dict,
+    job: dict,
+    records: dict,
+    selection: dict,
+    disabled: bool,
+) -> bool:
+    if panel == "Generated files":
+        _generated_files(root, manifest, saved, len(included))
+        return True
+    if panel == "Results":
+        _summary(included, records, identity, job)
+        _review(root, included, records, selection, disabled)
+        if st.button(
+            "Save topology preparation",
+            disabled=disabled or not topology.compatible(included, records),
+        ):
+            _act(topology.save, root)
+        if saved:
+            export = topology.file_in(saved, manifest["name"])
+            st.download_button("Download topology predictions", export.read_bytes, export.name)
+        if records:
+            st.download_button(
+                "Download TM segment report",
+                partial(topology.segment_report, included, records),
+                file_name="tm_segments.csv",
+            )
+        return True
+    return False
+
+
+def _generated_files(root: Path, manifest: dict, saved: Path | None, proteins: int) -> None:
+    if saved:
+        export = topology.file_in(saved, manifest["name"])
+        st.success("Existing validated topology detected. No new prediction is required.")
+        st.caption(f"{export.name} · {proteins} proteins")
+        st.code(str(export), language=None)
+        st.download_button("Download topology predictions", export.read_bytes, export.name)
+    else:
+        st.info("No current validated topology file is available.")
+    folder = jobs.topology_dir(root)
+    for path in sorted(folder.rglob("*")):
+        if path.is_file() and path.suffix.lower() in {".gff3", ".md", ".csv"}:
+            st.download_button(
+                f"Download {path.name}",
+                path.read_bytes,
+                file_name=path.name,
+                key=f"topology-file:{root.name}:{path.relative_to(folder)}",
+            )
+
+
+def _heading(wizard: bool) -> None:
+    if not wizard:
+        st.subheader("Transmembrane topology")

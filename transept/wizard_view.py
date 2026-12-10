@@ -16,6 +16,7 @@ from transept import (
     structure_view,
     topology_view,
     uniprot_import,
+    wizard_layout,
     wizard_state,
 )
 from transept import fasta_preparation as fasta
@@ -192,14 +193,48 @@ def _sequence_editor(parent: Path, data: wizard_state.Preparation) -> None:
         source = st.file_uploader("Replacement FASTA", type=["fasta", "fa", "faa", "txt"])
         if st.button("Save replacement as a draft revision", disabled=not source):
             screens.action(draft_revision.replace, parent, root, source.name, source.getvalue())
-    if data.status[0] == wizard_state.COMPLETE:
-        fasta_view.render_sequences(root)
-        _replace_accession(data)
-    else:
+    if data.status[0] != wizard_state.COMPLETE:
         st.warning(
             "The stored FASTA files are missing or changed. Restore them with Replacement FASTA."
         )
-    _sequence_files(data)
+
+
+def _sequence_review(parent: Path, data: wizard_state.Preparation, read_only: bool) -> None:
+    panel = st.segmented_control(
+        "Sequence preparation",
+        ["Protein review", "UniProt identification", "Generated files"]
+        if read_only
+        else ["Import sequences", "UniProt identification", "Protein review", "Generated files"],
+        key=f"wizard-sequences-panel:{data.root.name}",
+    )
+    panel = panel or ("Protein review" if read_only else "Import sequences")
+    if panel == "Import sequences":
+        _sequence_editor(parent, data)
+    elif panel == "UniProt identification":
+        if data.status[0] == wizard_state.COMPLETE:
+            fasta_view.render_sequences(data.root)
+            if not read_only:
+                _replace_accession(data)
+        else:
+            st.info("Restore a valid FASTA before identifying proteins.")
+    elif panel == "Protein review":
+        st.dataframe(
+            pd.DataFrame(
+                [
+                    {
+                        "Protein": key,
+                        "Original identifier": protein["original_id"],
+                        "Included": key in data.selection["included"],
+                        "Length": len(protein["sequence"]),
+                        "UniProt accession": data.identification.get(key, {}).get("accession"),
+                    }
+                    for key, protein in data.proteins.items()
+                ]
+            ),
+            hide_index=True,
+        )
+    else:
+        _sequence_files(data)
 
 
 def _replace_accession(data: wizard_state.Preparation) -> None:
@@ -242,32 +277,72 @@ def _sequence_files(data: wizard_state.Preparation) -> None:
 
 def _navigate(data: wizard_state.Preparation, mode: str) -> int:
     key = f"wizard-step:{data.root.name}"
-    redirect = st.session_state.pop("wizard-step-redirect", None)
-    if redirect is not None:
-        st.session_state[key] = redirect
     cursor = data.root / "wizard-cursor.json"
     previous_step = fasta.read(cursor).get("step", 0) if cursor.is_file() else 0
     defaults = data.next_step if mode == "Continue preparation" else previous_step
-    chosen = st.segmented_control(
-        "Preparation steps",
-        list(range(6)),
-        default=defaults,
-        key=key,
-        format_func=lambda index: f"{index + 1}. {wizard_state.STEPS[index]}",
-    )
-    step = defaults if chosen is None else chosen
-    st.caption(f"{wizard_state.STEPS[step]} · {data.status[step]}")
-    previous, save, following = st.columns(3)
-    if previous.button("Previous", disabled=step == 0):
-        st.session_state["wizard-step-redirect"] = step - 1
+    chosen = st.session_state.get(key, defaults)
+    chosen = wizard_layout.stepper(data.status, chosen, key)
+    st.session_state[key] = chosen
+    return chosen
+
+
+def _save_cursor(root: Path, step: int) -> None:
+    fasta.write(root / "wizard-cursor.json", {"step": step})
+
+
+def _render_step(parent: Path, root: Path, data: wizard_state.Preparation, read_only: bool) -> None:
+    step = _navigate(data, st.session_state.get(MODE, "Edit"))
+    st.divider()
+    wizard_layout.step_heading(step, data.status[step])
+    if step == 0:
+        _sequence_review(parent, data, read_only)
+    elif step == 1:
+        if data.status[1] in {wizard_state.OLD, wizard_state.REVIEW} and not data.bundle:
+            st.warning(
+                "Saved topology is missing, changed, or no longer matches this cohort. "
+                "Review predictions and save a current validated topology."
+            )
+        if read_only:
+            screens.topology_read_only(data)
+        else:
+            panel = st.segmented_control(
+                "Topology sections",
+                ["Prediction", "Results", "Generated files"],
+                key=f"wizard-topology-panel:{root.name}",
+            ) or "Prediction"
+            topology_view.render(
+                root,
+                data.manifest,
+                data.proteins,
+                data.selection,
+                data.identification,
+                identification_jobs.active(root),
+                wizard=True,
+                wizard_panel=panel,
+            )
+    elif step == 2:
+        _structures(data, read_only)
+    elif step == 3:
+        panel = st.segmented_control(
+            "Distance matrix sections",
+            ["Matrix generation", "Matrix review", "Generated files"],
+            key=f"wizard-matrices-panel:{root.name}",
+        ) or "Matrix generation"
+        screens.matrices(data, read_only, panel)
+    elif step == 4:
+        screens.seeds(data, read_only)
+    else:
+        panel = st.segmented_control(
+            "Review sections",
+            ["Validation", "Dataset files", "Publication"],
+            key=f"wizard-review-panel:{root.name}",
+        ) or "Validation"
+        screens.review(data, read_only, panel)
+    st.divider()
+    following = wizard_layout.navigation(step, step, root, _save_cursor)
+    if following != step:
+        st.session_state[f"wizard-step:{root.name}"] = following
         st.rerun()
-    if following.button("Next", disabled=step == 5):
-        st.session_state["wizard-step-redirect"] = step + 1
-        st.rerun()
-    if save.button("Save"):
-        fasta.write(cursor, {"step": step})
-        st.success("Completed changes and jobs are saved in the preparation workspace.")
-    return step
 
 
 def _wizard(parent: Path) -> None:
@@ -276,39 +351,14 @@ def _wizard(parent: Path) -> None:
     if mode == "View":
         root = _view_revision(parent, root)
     data = wizard_state.restore(root)
-    st.subheader(data.manifest.get("displayName", data.manifest["name"]))
-    st.caption(f"Dataset UUID · {data.manifest['datasetId']}")
+    wizard_layout.dataset_header(data)
+    wizard_layout.progress(data.status)
     read_only = mode == "View" or data.published or bool(data.structures.get("published"))
     if data.structures.get("published") and mode != "View":
         name = st.text_input("New revision dataset name", f"{data.manifest['name']}_revision")
         if st.button("Create editable revision"):
             screens.action(draft_revision.fork, parent, root, name)
-    step = _navigate(data, mode)
-    if step == 0:
-        _sequence_files(data) if read_only else _sequence_editor(parent, data)
-    elif step == 1:
-        if data.status[1] in {wizard_state.OLD, wizard_state.REVIEW} and not data.bundle:
-            st.warning(
-                "Saved topology is missing, changed, or no longer matches this cohort. "
-                "Review predictions and save a current validated topology."
-            )
-        screens.topology_read_only(data) if read_only else topology_view.render(
-            root,
-            data.manifest,
-            data.proteins,
-            data.selection,
-            data.identification,
-            identification_jobs.active(root),
-            wizard=True,
-        )
-    elif step == 2:
-        _structures(data, read_only)
-    elif step == 3:
-        screens.matrices(data, read_only)
-    elif step == 4:
-        screens.seeds(data, read_only)
-    else:
-        screens.review(data, read_only)
+    _render_step(parent, root, data, read_only)
 
 
 def _view_revision(parent: Path, current: Path) -> Path:
@@ -325,8 +375,25 @@ def _view_revision(parent: Path, current: Path) -> Path:
 
 
 def _structures(data: wizard_state.Preparation, read_only: bool) -> None:
+    panel = st.segmented_control(
+        "Structural preparation",
+        ["Structural review", "Generated files"]
+        if read_only
+        else [
+            "AlphaFold DB",
+            "RCSB PDB",
+            "Upload structures",
+            "Structural review",
+            "Generated files",
+        ],
+        key=f"wizard-structures-panel:{data.root.name}",
+    )
+    panel = panel or ("Structural review" if read_only else "AlphaFold DB")
     if not data.bundle:
         st.info("Save a validated topology to prepare structures.")
+        return
+    if panel == "Generated files":
+        screens.structure_files(data)
         return
     if read_only:
         st.dataframe(
@@ -337,6 +404,11 @@ def _structures(data: wizard_state.Preparation, read_only: bool) -> None:
         )
     else:
         screens.revalidate_structures(data)
+        modes = {
+            "AlphaFold DB": structure_view.ALPHAFOLD,
+            "RCSB PDB": structure_view.RCSB,
+            "Upload structures": structure_view.UPLOAD,
+        }
         structure_view.render(
             data.root,
             data.bundle,
@@ -344,19 +416,18 @@ def _structures(data: wizard_state.Preparation, read_only: bool) -> None:
             data.proteins,
             data.identification,
             acquisition_only=True,
+            mode_override=modes.get(panel),
+            show_acquisition=panel in modes,
         )
     screens.structure_files(data)
 
 
 def render() -> None:
-    st.title("Add your own dataset")
     selected = st.session_state.get(OPEN)
+    wizard_layout.page_header(show_back=bool(selected))
     if not selected:
         _dashboard()
         return
-    if st.button("Back to datasets"):
-        st.session_state.pop(OPEN, None)
-        st.rerun()
     if selected == "new":
         _create()
         return

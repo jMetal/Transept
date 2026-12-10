@@ -213,11 +213,11 @@ def test_resume_and_move_between_independent_screens_without_remote_jobs(draft, 
     assert app.title[0].value == "Add your own dataset"
     assert app.dataframe[0].value["UUID"].iloc[0] == draft.name
     _click(app, "Continue preparation")
-    assert any(x.value == "Structural preparation" for x in app.subheader)
+    assert any("Step 3. Protein structures" in x.value for x in app.markdown)
     assert all(x.value != "Transmembrane topology" for x in app.subheader)
     _click(app, "Previous")
     assert any("Existing validated topology detected" in x.value for x in app.success)
-    assert all(x.value != "Structural preparation" for x in app.subheader)
+    assert any("Step 2. Transmembrane topology" in x.value for x in app.markdown)
     _click(app, "Save")
     assert fasta.read(draft / "wizard-cursor.json")["step"] == 1
     restarted = _app()
@@ -225,6 +225,46 @@ def test_resume_and_move_between_independent_screens_without_remote_jobs(draft, 
     assert not restarted.exception
     assert any("Existing validated topology detected" in x.value for x in restarted.success)
     assert restarted.session_state[OPEN] == draft.name
+
+
+def test_stepper_shows_validated_completion_and_separates_selection(draft):
+    topology_preparation.import_file(draft, TOPOLOGY)
+    topology_preparation.save(draft)
+    app = _app()
+    _click(app, "Edit")
+    labels = ("Sequences", "Topology", "Structures", "Distances", "Alignments", "Review")
+    assert all(any(button.label == label for button in app.button) for label in labels)
+    assert any(
+        "Dataset preparation progress — 2 of 6 completed" in item.value
+        for item in app.caption
+    )
+    assert any("Step 2: Topology, Completed" in item.value for item in app.markdown)
+    _click(app, "Topology")
+    assert any("Step 2. Transmembrane topology" in item.value for item in app.markdown)
+    assert any("Step 2: Topology, Completed" in item.value for item in app.markdown)
+
+
+def test_each_wizard_step_uses_its_own_conditional_secondary_navigation(draft, monkeypatch):
+    def forbidden(*args, **kwargs):
+        pytest.fail("Opening and switching wizard panels must not launch jobs.")
+
+    monkeypatch.setattr(uniprot_import, "request", forbidden)
+    monkeypatch.setattr(structure_jobs, "start", forbidden)
+    monkeypatch.setattr(topology_jobs, "start", forbidden)
+    app = _app()
+    _click(app, "Edit")
+    steps = (
+        ("Sequences", "Sequence preparation"),
+        ("Topology", "Topology sections"),
+        ("Structures", "Structural preparation"),
+        ("Distances", "Distance matrix sections"),
+        ("Alignments", "Seed alignment sections"),
+        ("Review", "Review sections"),
+    )
+    for step, panel in steps:
+        _click(app, step)
+        assert any(group.label == panel for group in app.button_group)
+        assert not app.exception
 
 
 def test_create_preparation_from_entered_sequences(transept_home):
@@ -285,9 +325,7 @@ def test_seed_screen_keeps_external_execution_deferred(draft, monkeypatch):
     monkeypatch.setattr(structure_jobs, "start", forbidden)
     app = _app()
     _click(app, "Edit")
-    next(group for group in app.button_group if group.label == "Preparation steps").set_value(
-        4
-    ).run()
+    _click(app, "Alignments")
     planning = [box for box in app.checkbox if box.label == "Include in Phase 6 plan"]
     assert len(planning) == 8
     planning[0].check().run()

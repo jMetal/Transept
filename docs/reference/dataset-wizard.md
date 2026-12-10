@@ -23,6 +23,18 @@ or background jobs. Job status and results persist independently of the browser.
 Use **Save** to bookmark the current screen, **Edit** to open that bookmark, or
 **Continue preparation** to open the next actionable step.
 
+The shared layout displays dataset identity, selected protein count, revision, last
+file-save time, and save status. Its horizontal stepper separates the selected screen
+from scientific completion: a completed step retains its checkmark when reopened, and
+the progress indicator counts only steps restored as completed from validated artifacts.
+Pending, running, review-required, outdated, and failed states have distinct indicators
+and labels. Dataset UUID and workspace path are available in the expandable dataset
+information section. **Previous**, **Save**, and **Next** stay below the active screen.
+
+Opening or navigating between steps does not start provider requests or scientific jobs.
+The active preparation screen is rendered conditionally; the wizard does not render all
+six workflows at once.
+
 ## Editing and revision dependencies
 
 Changing the display name preserves the dataset UUID, file paths and scientific

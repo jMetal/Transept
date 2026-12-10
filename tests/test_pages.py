@@ -1030,9 +1030,8 @@ class TestAddDataset:
 
     @staticmethod
     def _wizard_step(app: AppTest, step: int) -> None:
-        next(group for group in app.button_group if group.label == "Preparation steps").set_value(
-            step
-        ).run()
+        labels = ("Sequences", "Topology", "Structures", "Distances", "Alignments", "Review")
+        next(button for button in app.button if button.label == labels[step]).click().run()
 
     def _open_wizard(self, dataset_id: str, step: int) -> AppTest:
         app = open_page(ui.CUSTOM_DATASETS)
@@ -1058,6 +1057,10 @@ class TestAddDataset:
         next(b for b in app.button if b.label == "Save FASTA preparation").click().run()
 
         assert not app.exception
+        sequence_tabs = next(
+            group for group in app.button_group if group.label == "Sequence preparation"
+        )
+        sequence_tabs.set_value("UniProt identification").run()
         assert "SKIPPED" in list(app.dataframe[0].value["Status"])
         self._wizard_step(app, 1)
         assert "Topology preparation: pending" in texts(app)
@@ -1077,6 +1080,10 @@ class TestAddDataset:
         started = []
         monkeypatch.setattr(identification_jobs, "start", lambda *args, **kw: started.append(kw))
         app = self._open_wizard(root.name, 0)
+        sequence_tabs = next(
+            group for group in app.button_group if group.label == "Sequence preparation"
+        )
+        sequence_tabs.set_value("UniProt identification").run()
         next(choice for choice in app.radio if choice.label == "Identification method").set_value(
             "Exact sequence search"
         ).run()
@@ -1112,11 +1119,19 @@ class TestAddDataset:
         next(b for b in app.button if b.label == "Validate uploaded topology").click().run()
         assert not plotted
         assert "Topology requires review" in texts(app)
+        topology_tabs = next(
+            group for group in app.button_group if group.label == "Topology sections"
+        )
+        topology_tabs.set_value("Results").run()
         next(box for box in app.selectbox if box.label == "Review protein").set_value("c").run()
         assert plotted == ["OOO"]
         next(b for b in app.button if b.label == "Exclude selected protein").click().run()
         next(b for b in app.button if b.label == "Save topology preparation").click().run()
         assert topology.saved(root).is_dir()
+        topology_tabs = next(
+            group for group in app.button_group if group.label == "Topology sections"
+        )
+        topology_tabs.set_value("Generated files").run()
         assert any("Existing validated topology detected" in item.value for item in app.success)
         from transept import wizard_state
 
@@ -1203,16 +1218,16 @@ class TestAddDataset:
         self, configured, monkeypatch
     ):
         from transept import fasta_preparation, structure_jobs, topology_preparation
-        from transept.structure_view import RCSB, UPLOAD
-
         root = fasta_preparation.create("cohort", "input.fa", b">a\nACD\n>b\nACA\n", False)
         topology_preparation.import_file(root, b">a | TM\nACD\nIMO\n>b | TM\nACA\nIMO\n")
         topology_preparation.save(root)
         calls = []
         monkeypatch.setattr(structure_jobs, "start", lambda *args: calls.append(args))
         app = self._open_wizard(root.name, 2)
-        acquisition = "Structural acquisition"
-        next(box for box in app.radio if box.label == acquisition).set_value(RCSB).run()
+        structural_tabs = next(
+            group for group in app.button_group if group.label == "Structural preparation"
+        )
+        structural_tabs.set_value("RCSB PDB").run()
         search = "Search experimental structures"
         assert next(b for b in app.button if b.label == search).disabled
         assert not calls
@@ -1221,7 +1236,10 @@ class TestAddDataset:
         next(b for b in app.button if b.label == search).click().run()
         assert calls[0][1:3] == ("rcsb", ["a", "b"])
         assert calls[0][3]["authorized"]
-        next(box for box in app.radio if box.label == acquisition).set_value(UPLOAD).run()
+        structural_tabs = next(
+            group for group in app.button_group if group.label == "Structural preparation"
+        )
+        structural_tabs.set_value("Upload structures").run()
         assert not app.exception
         assert len(calls) == 1
 

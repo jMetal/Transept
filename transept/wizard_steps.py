@@ -95,9 +95,12 @@ def _launch(data: wizard.Preparation, mode: str, options: dict | None = None) ->
     action(structure_jobs.start, data.root, mode, list(data.proteins), options or {})
 
 
-def matrices(data: wizard.Preparation, read_only: bool) -> None:
+def matrices(data: wizard.Preparation, read_only: bool, panel: str = "Matrix generation") -> None:
     if not data.bundle:
         st.info("Save a validated topology and select compatible structures first.")
+        return
+    if panel == "Generated files":
+        _matrix_files(data)
         return
     job = structure_jobs.status(data.root)
     live = job.get("status") in structure_jobs.ACTIVE
@@ -116,10 +119,30 @@ def matrices(data: wizard.Preparation, read_only: bool) -> None:
         f"{len(valid)} validated · {missing} missing · {len(outdated)} outdated · "
         f"{len(invalid)} require review"
     )
-    if not read_only:
+    if not read_only and panel == "Matrix generation":
         _matrix_actions(data, selected, live)
-    if data.matrix_root and (valid or invalid):
+    if panel == "Matrix review" and data.matrix_root and (valid or invalid):
         _matrix_inspector(data, valid + invalid, valid)
+
+
+def _matrix_files(data: wizard.Preparation) -> None:
+    if not data.matrix_root:
+        st.info("No validated matrix directory is available yet.")
+        return
+    folder = data.matrix_root / "distances" / data.manifest["name"]
+    available = [
+        key
+        for key, state in data.matrix_statuses.items()
+        if state != wizard.PENDING and (folder / f"{key}_D.csv").is_file()
+    ]
+    if not available:
+        st.info("No matrix files are available in the current preparation.")
+        return
+    key = st.selectbox("Protein matrix files", available)
+    status = data.matrix_statuses[key]
+    st.caption(f"{status} · {key}")
+    _download(folder / f"{key}_D.csv", "Download distance matrix")
+    _download(folder / f"{key}_idx.csv", "Download residue indices")
 
 
 def _matrix_actions(data: wizard.Preparation, selected: list[str], live: bool) -> None:
@@ -158,8 +181,24 @@ def _matrix_inspector(data: wizard.Preparation, available: list[str], valid: lis
 
 
 def seeds(data: wizard.Preparation, read_only: bool) -> None:
-    st.subheader("Internal seeds")
-    st.write("Transept-core can generate internal seeds for a validated dataset.")
+    panel = st.segmented_control(
+        "Seed alignment sections",
+        ["Configure aligners", "Execution jobs", "Alignment results", "Generated files"],
+        key=f"wizard-seeds-panel:{data.root.name}",
+    ) or "Configure aligners"
+    if panel == "Execution jobs":
+        st.info(
+            "External aligner execution is planned for Phase 6. This screen does not launch "
+            "external tools. Internal seed generation remains available below Configure aligners."
+        )
+        return
+    if panel == "Alignment results":
+        _seed_results(data)
+        return
+    if panel == "Generated files":
+        _seed_files(data)
+        return
+    st.caption("Transept-core internal seeds are available for validated structural datasets.")
     if data.matrix_root and data.status[3] == wizard.COMPLETE:
         jar = settings.load_settings().jar
         name = data.manifest["name"]
@@ -181,6 +220,33 @@ def seeds(data: wizard.Preparation, read_only: bool) -> None:
     ):
         st.subheader(heading)
         _seed_group(data, tools, records, read_only)
+
+
+def _seed_results(data: wizard.Preparation) -> None:
+    if not data.seeds:
+        st.info("No imported seed alignments are available yet.")
+        return
+    st.dataframe(
+        pd.DataFrame(
+            [{"Aligner": tool, "Validation status": state, "File": path.name}
+             for tool, state, path in data.seeds]
+        ),
+        hide_index=True,
+    )
+
+
+def _seed_files(data: wizard.Preparation) -> None:
+    available = [(tool, path) for tool, _state, path in data.seeds if path.is_file()]
+    if not available:
+        st.info("No generated or imported alignment files are available.")
+        return
+    for tool, path in available:
+        st.download_button(
+            f"Download {NAMES.get(tool, tool)} alignment · {path.name}",
+            path.read_bytes,
+            file_name=path.name,
+            key=f"seed-file:{data.root.name}:{tool}",
+        )
 
 
 NAMES = {
@@ -244,7 +310,16 @@ def _store_seed(data: wizard.Preparation, tool: str, contents: bytes) -> None:
     action(store)
 
 
-def review(data: wizard.Preparation, read_only: bool) -> None:
+def review(data: wizard.Preparation, read_only: bool, panel: str = "Validation") -> None:
+    if panel == "Dataset files":
+        _review_files(data)
+    elif panel == "Publication":
+        _publication(data, read_only)
+    else:
+        _validation(data)
+
+
+def _validation(data: wizard.Preparation) -> None:
     st.dataframe(pd.DataFrame({"Step": wizard.STEPS, "Status": data.status}), hide_index=True)
     identified = sum(bool(item.get("accession")) for item in data.identification.values())
     st.caption(f"UniProt identifications · {identified}")
@@ -263,6 +338,16 @@ def review(data: wizard.Preparation, read_only: bool) -> None:
         st.success("Preparation complete · Structural optimization eligible with internal seeds")
     else:
         st.info("Preparation incomplete. Resolve the statuses above before publication.")
+
+
+def _publication(data: wizard.Preparation, read_only: bool) -> None:
+    st.caption(f"Dataset identity · {data.manifest['datasetId']}")
+    if data.revision:
+        st.caption(f"Input revision · {data.revision}")
+    if data.published:
+        st.success("Publication verified for this dataset revision.")
+    else:
+        st.info("Publication runs only after the structural readiness checks pass.")
     job = structure_jobs.status(data.root)
     live = job.get("status") in structure_jobs.ACTIVE
     if job.get("mode") == "publish":
@@ -274,7 +359,6 @@ def review(data: wizard.Preparation, read_only: bool) -> None:
         "Publish validated dataset", disabled=live or data.status[3] != wizard.COMPLETE
     ):
         _launch(data, "publish")
-    _review_files(data)
 
 
 def _review_files(data: wizard.Preparation) -> None:
