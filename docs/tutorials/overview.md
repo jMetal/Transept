@@ -225,6 +225,13 @@ For those who study the search itself. Switch on **Expert mode** in **New run** 
 
 ## Good to know
 
+**Datasets** marks entries as **Pending validation** until you select them. After validation,
+the checklist is reused while the dataset files stay the same. **New run** checks the selected
+dataset and revalidates it when you launch the optimization.
+
+**Results** opens the saved alignments while missing comparisons run in the background. Use
+**Refresh reports** to display completed comparisons or **Retry reports** after an error.
+
 Transept records a dataset ID and the input revision for each new run. If you move an external
 dataset, add its directory in **Datasets**. **Results** can use a unique matching copy of the
 recorded inputs and lets you link the new location to the saved dataset ID. If the original

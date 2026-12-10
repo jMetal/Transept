@@ -235,6 +235,9 @@ reopening Transept finds them again. Everything is kept in plain files:
 `TRANSEPT_HOME` moves the settings and the runs to another directory, and `TRANSEPT_CORE_JAR`
 sets the jar.
 
+See the [dataset and report cache reference](docs/reference/dataset-caching.md) for validation,
+invalidation and background processing.
+
 ## Development
 
 ```bash

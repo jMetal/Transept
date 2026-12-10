@@ -6,6 +6,12 @@ All notable changes to Transept are recorded here. The format follows
 
 ## [Unreleased]
 
+- List datasets without parsing their distance matrices. Validate the selected dataset and reuse
+  the report while its input files stay the same.
+- Reuse file and JAR SHA-256 digests across reruns. Re-read inputs before publishing reports
+  and when linking a recorded revision to a new location.
+- Compute missing Results reports in the background and share each report job across sessions.
+
 - Keep persistent dataset IDs, scope prepared seeds by dataset and engine build, and invalidate
   cached reports when their inputs change. Resolve new runs against their recorded input revision.
 
