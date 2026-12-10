@@ -15,24 +15,32 @@ from __future__ import annotations
 
 import json
 import re
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 from transept import settings
 from transept.dataset_builder import Source
 
 SEARCH = "https://rest.uniprot.org/uniprotkb/search?{query}"
-FIELDS = "accession,id,protein_name,organism_name,sequence,ft_transmem,ft_intramem,ft_topo_dom"
+IDENTIFICATION_FIELDS = "accession,id,protein_name,organism_name,sequence"
+FIELDS = IDENTIFICATION_FIELDS + ",ft_transmem,ft_intramem,ft_topo_dom"
 ALPHAFOLD = "https://alphafold.ebi.ac.uk/api/prediction/{accession}"
 TIMEOUT_SECONDS = 30
 USER_AGENT = "Transept (local application)"
 CACHE = "downloads"
 IDENTIFIER = re.compile(r"[A-Za-z0-9_]+")
+ACCESSION = re.compile(
+    r"(?:[OPQ][0-9][A-Z0-9]{3}[0-9]|[A-NR-Z][0-9](?:[A-Z][A-Z0-9]{2}[0-9]){1,2})"
+    r"(?:-[1-9][0-9]*)?"
+)
+ENTRY_NAME = re.compile(r"[A-Z0-9]{1,12}_(?=[A-Z0-9]*[A-Z])[A-Z0-9]{1,10}")
 MEMBRANE_FEATURES = ("Transmembrane", "Intramembrane")
 CYTOPLASMIC = "Cytoplasmic"
 
@@ -84,6 +92,81 @@ def parse_identifiers(text: str) -> list[str]:
 
 def cache_directory() -> Path:
     return settings.transept_home() / CACHE
+
+
+def recognize(identifier: str) -> str | None:
+    """Recognize accession, isoform or entry-name syntax without sending custom identifiers."""
+    key = identifier.strip().upper()
+    if ACCESSION.fullmatch(key) or ENTRY_NAME.fullmatch(key):
+        return key
+    return None
+
+
+def request(url: str, data: bytes | None = None) -> tuple[bytes, dict]:
+    """Read a provider response, retrying throttled requests and transient reads."""
+    query = urllib.request.Request(url, data=data, headers={"User-Agent": USER_AGENT})
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(query, timeout=TIMEOUT_SECONDS) as reply:
+                return reply.read(), {k.lower(): v for k, v in reply.headers.items()}
+        except urllib.error.HTTPError as error:
+            retryable = error.code == 429 or (data is None and error.code in (500, 502, 503, 504))
+            if attempt == 2 or not retryable:
+                raise
+            delay = _retry_delay(error.headers.get("Retry-After", ""), attempt)
+            if delay > TIMEOUT_SECONDS:
+                raise
+            time.sleep(delay)
+        except (urllib.error.URLError, TimeoutError):
+            if attempt == 2 or data is not None:
+                raise
+            time.sleep(2 ** attempt)
+    raise RuntimeError("Request retries exhausted.")
+
+
+def _retry_delay(value: str, attempt: int) -> float:
+    if value.isdigit():
+        return int(value)
+    try:
+        return max(0.0, parsedate_to_datetime(value).timestamp() - time.time())
+    except (ValueError, TypeError):
+        return 2 ** attempt
+
+
+def identification_record(identifier: str) -> tuple[dict | None, str | None]:
+    """Retrieve a verifiable sequence for an identifier without requesting annotations."""
+    key = recognize(identifier)
+    if key is None:
+        raise ValueError("Enter a UniProt accession, isoform accession or entry name.")
+    try:
+        if "-" in key:
+            payload, headers = request(f"https://rest.uniprot.org/uniprotkb/{key}.fasta")
+            header, *lines = payload.decode("utf-8").splitlines()
+            parts = header.split("|", 2)
+            if len(parts) != 3 or parts[1] != key or not lines or any(
+                line.startswith(">") for line in lines
+            ):
+                raise ValueError("UniProt returned an unexpected isoform record.")
+            record = {
+                "primaryAccession": key, "uniProtkbId": parts[2].split()[0],
+                "sequence": {"value": "".join(lines)},
+            }
+        else:
+            field = "id" if "_" in key else "accession"
+            query = urllib.parse.urlencode(
+                {
+                    "query": f"{field}:{key}", "fields": IDENTIFICATION_FIELDS,
+                    "format": "json", "size": 2,
+                }
+            )
+            payload, headers = request(SEARCH.format(query=query))
+            results = json.loads(payload)["results"]
+            record = results[0] if results else None
+        return record, headers.get("x-uniprot-release")
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            return None, None
+        raise
 
 
 def _get(url: str) -> bytes | None:

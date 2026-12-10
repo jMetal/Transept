@@ -13,6 +13,7 @@ REPOSITORY_URL = "https://github.com/jMetal/Transept/blob/main"
 DIRECTORY = "docs/tutorials"
 OVERVIEW = "overview"
 ADD_YOUR_OWN_PROTEINS = "add-your-own-proteins"
+IMPORT_FASTA = "import-protein-fasta"
 OPERATORS = "operators"
 RELIABILITY = "is-my-alignment-reliable"
 WHY_SEVERAL_OBJECTIVES = "why-several-objectives"
@@ -29,6 +30,7 @@ SUMMARIES = {
     "overview": "What Transept is for, what it gives you, and the usual ways of working with it.",
     "add-your-own-proteins": "Add proteins from UniProt or from your files, align them and read "
     "the result, with eight aquaporins.",
+    IMPORT_FASTA: "Save a FASTA preparation and optionally verify protein identities.",
     "is-my-alignment-reliable": "Read the tracks of support, AlphaFold confidence and "
     "conservation, and check receptors against GPCRdb.",
     "operators": "The crossovers and mutations of the search, their settings, and when each one "
@@ -49,6 +51,7 @@ SUMMARIES = {
 READING_ORDER = (
     OVERVIEW,
     ADD_YOUR_OWN_PROTEINS,
+    IMPORT_FASTA,
     WHY_SEVERAL_OBJECTIVES,
     WHAT_TRANSEPT_OPTIMISES,
     RELIABILITY,
