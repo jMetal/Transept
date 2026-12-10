@@ -6,6 +6,9 @@ All notable changes to Transept are recorded here. The format follows
 
 ## [Unreleased]
 
+- Keep persistent dataset IDs, scope prepared seeds by dataset and engine build, and invalidate
+  cached reports when their inputs change. Resolve new runs against their recorded input revision.
+
 - Check structural files and optional references before optimization, use the core's PDB chain
   selection policy, and distinguish reference pair-count ratio from structural coverage.
 

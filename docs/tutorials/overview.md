@@ -225,6 +225,13 @@ For those who study the search itself. Switch on **Expert mode** in **New run** 
 
 ## Good to know
 
+Transept records a dataset ID and the input revision for each new run. If you move an external
+dataset, add its directory in **Datasets**. **Results** can use a unique matching copy of the
+recorded inputs and lets you link the new location to the saved dataset ID. If the original
+revision is unavailable, **Results** displays the files saved with the run. Runs created before
+this feature can still be opened.
+
+
 - **Check more than one number.** A higher lDDT is not always a better alignment: the lDDT is a mean
   over the aligned residues, so it does not take into account how many residues are aligned. Look
   also at the coverage and at the gaps, especially in proteins with long regions outside the
