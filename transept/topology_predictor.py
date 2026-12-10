@@ -11,11 +11,58 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.error import HTTPError, URLError
 
 from transept import fasta_preparation as preparation
 
 REMOTE_VERSION = "1.0.24"
 NATIVE_TOPOLOGY = "predicted_topologies.3line"
+
+
+def biolib_readiness() -> tuple[bool, bool]:
+    """Check SDK discovery and token presence locally, not authentication."""
+    return (
+        importlib.util.find_spec("biolib") is not None,
+        bool(os.environ.get("BIOLIB_TOKEN", "").strip()),
+    )
+
+
+def remote_error_message(error: Exception) -> str:
+    """Return safe diagnostics without retaining provider messages or credentials."""
+    seen = set()
+    current: BaseException | None = error
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        if message := _provider_diagnostic(current):
+            return message
+        current = current.__cause__
+    return (
+        "BioLib client failed. Check authentication, account limits and network connectivity. "
+        "Review the BioLib account for submitted jobs before retrying."
+    )
+
+
+def _provider_diagnostic(error: BaseException) -> str | None:
+    if isinstance(error, HTTPError):
+        status = error.code
+    else:
+        response = getattr(error, "response", None)
+        status = getattr(response, "status_code", None)
+        if status is None:
+            status = getattr(error, "status_code", getattr(error, "status", None))
+    if status == 401:
+        return "BioLib authentication failed. Check or replace the API token and restart Transept."
+    if status == 403:
+        return "BioLib denied access. Check account permissions and application access."
+    if status == 429:
+        return "BioLib rate limit reached. Check account limits and retry later."
+    if isinstance(status, int) and 500 <= status <= 599:
+        return "BioLib service unavailable. Check provider status and retry later."
+    if isinstance(error, (TimeoutError, ConnectionError)) or (
+        isinstance(error, URLError) and not isinstance(error, HTTPError)
+    ):
+        return "BioLib connection failed or timed out. Check network connectivity."
+    return None
 
 
 class Cancelled(Exception):
@@ -50,9 +97,10 @@ class Predictor:
             raise PermissionError("Authorize transmitting sequences to BioLib first.")
         if self.command or self.model:
             raise ValueError("The BioLib adapter uses the pinned model configuration.")
-        if importlib.util.find_spec("biolib") is None:
+        installed, configured = biolib_readiness()
+        if not installed:
             raise ValueError("Install the optional BioLib client with pip install '.[biolib]'.")
-        if not os.environ.get("BIOLIB_TOKEN", "").strip():
+        if not configured:
             raise ValueError("Set BIOLIB_TOKEN in the Streamlit server environment.")
 
     def configuration(self) -> dict:
@@ -132,6 +180,7 @@ def _wait(process, timeout, cancelled) -> None:
 def fetch_remote(directory: Path, app: str) -> None:
     import biolib
 
+    (directory / "provider-error.json").unlink(missing_ok=True)
     remote = directory / "remote.json"
     if remote.exists():
         job = biolib.get_job(preparation.read(remote)["id"])
@@ -222,9 +271,6 @@ if __name__ == "__main__":
         if not (directory / "provider-error.json").exists():
             preparation.write(
                 directory / "provider-error.json",
-                {
-                    "message": f"BioLib client failed ({type(error).__name__}). "
-                    "Check authentication, account limits and network connectivity."
-                },
+                {"message": remote_error_message(error)},
             )
         sys.exit(1)

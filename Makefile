@@ -64,7 +64,7 @@ format:
 	$(RUN) ruff format .
 
 test:
-	$(RUN) pytest tests/ -x
+	$(RUN) python -m pytest tests/ -x
 
 run:
 	$(RUN) streamlit run app.py
