@@ -268,7 +268,7 @@ invalidation and background processing.
 
 ### Start from protein FASTA
 
-Open **Add dataset** and choose **From FASTA sequences** to save a preparation. Whenever possible,
+Open **Add your own dataset** and choose **New dataset** to save a preparation. Whenever possible,
 use UniProt accessions as FASTA identifiers. This makes identification and retrieval of
 corresponding AlphaFold DB models easier. Custom identifiers are supported.
 
@@ -280,6 +280,13 @@ Structural preparation follows topology validation.
 See [Import protein FASTA](docs/tutorials/import-protein-fasta.md),
 [Predicting transmembrane topology with DeepTMHMM](docs/tutorials/predicting-transmembrane-topology.md),
 and the [topology preparation reference](docs/reference/topology-preparation.md).
+
+Open **Add your own dataset** for the six-step preparation wizard. Its dashboard restores
+saved sequences, identifications, topology, structures, matrices and alignments. Use
+**Continue preparation** to resume, **View** to inspect a saved revision, or **Edit** to
+change a draft. Published inputs can serve as the starting point for a new editable revision.
+
+[Custom dataset wizard](docs/reference/dataset-wizard.md)
 
 ## Development
 
@@ -299,5 +306,7 @@ it under "Cite this repository". The changes of every version are in [CHANGELOG.
 
 Transept is free software, distributed under the
 [GNU General Public License v3.0](LICENSE).
+
+
 
 After validating topology, [prepare and publish a structural dataset](docs/tutorials/preparing-protein-structures.md).

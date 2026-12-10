@@ -10,7 +10,7 @@
 
 ## 1. Open a FASTA preparation
 
-In **Add dataset → From FASTA sequences**, upload a multi-FASTA file with one header and the
+In **Add your own dataset**, upload a multi-FASTA file with one header and the
 unaligned residues for each protein. Save the preparation and select the proteins to include.
 [Import protein FASTA](import-protein-fasta.md) covers sequence validation and optional lookup.
 Identification helps discover candidate structures later. Both predictor modes use the original
@@ -58,7 +58,7 @@ are the IDs expected in downloaded or uploaded predictions.
 6. Start the server from the same terminal with `make run`. Its child prediction workers
    inherit the environment. A different terminal or already-running server does not receive
    the new variable automatically. Configure it again after opening a new shell.
-7. In **Add dataset → From FASTA sequences**, reopen your preparation, choose
+7. In **Add your own dataset**, reopen your preparation, choose
    **Predict with DeepTMHMM — recommended**, check the SDK and token status, authorize the
    sequence transfer and press **Predict transmembrane topology**. Review the job details,
    refresh the status, review the predicted helices and save the topology preparation.
@@ -182,3 +182,7 @@ networks*. bioRxiv preprint, article 2022.04.08.487609, posted April 10, 2022.
 [DOI 10.1101/2022.04.08.487609](https://doi.org/10.1101/2022.04.08.487609)
 
 Continue with [Preparing protein structures](preparing-protein-structures.md) after saving topology.
+
+Use the [custom dataset wizard](../reference/dataset-wizard.md) to open a saved preparation,
+move between steps or create a new revision after publication. The legacy Add dataset route
+continues to support checklist imports.

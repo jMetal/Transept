@@ -8,7 +8,7 @@
 
 ## 1. Open the saved preparation
 
-Open **Add dataset → From FASTA sequences** and select your saved preparation.
+Open **Add your own dataset** and select your saved preparation.
 The **Structural preparation** section appears below topology. Keep the original FASTA
 and its validated topology as the reference for every candidate.
 
@@ -68,3 +68,7 @@ Download **sequences for external structure prediction** to obtain the original 
 that still lack an accepted structure. Use a suitable service independently and import its
 results through the upload route. Automated structure prediction is planned for Phase 5E.
 [ColabFold](https://github.com/sokrypton/ColabFold) · [AlphaFold](https://github.com/deepmind/alphafold)
+
+Use the [custom dataset wizard](../reference/dataset-wizard.md) to open a saved preparation,
+move between steps or create a new revision after publication. The legacy Add dataset route
+continues to support checklist imports.

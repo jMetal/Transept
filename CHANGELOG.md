@@ -6,6 +6,9 @@ All notable changes to Transept are recorded here. The format follows
 
 ## [Unreleased]
 
+- Add a custom dataset wizard with six independent screens, persistent artifact inspection,
+  imported seed validation and editable revisions of published datasets.
+
 - Prepare structural datasets from validated FASTA drafts using AlphaFold DB, experimental RCSB PDB
   discovery, or PDB and mmCIF uploads. Verify residue correspondence and distance matrices before
   publishing with the draft UUID.

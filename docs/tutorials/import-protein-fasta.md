@@ -31,10 +31,11 @@ identifiers are supported. Keep alignment gaps out of this input.
 
 ## Step 2: upload and save a preparation
 
-Open **Add dataset**, enter a name and choose **From FASTA sequences**. Upload your FASTA, read
-the validation report and press **Save FASTA preparation**. Identical sequences with distinct
-identifiers are reported and retained. Transept saves the original file and shows the internal
-identifiers used by the tool. Open **FASTA preparation** on the same page to resume later.
+Open **Add your own dataset → New dataset**, enter a name, and upload your FASTA.
+Read the validation report and press **Save FASTA preparation**. Identical sequences
+with distinct identifiers are reported and retained. Transept saves the original file
+and shows the internal identifiers used by the tool. Use **Continue preparation** on the
+dashboard to resume later.
 
 ## Step 3: identify proteins if useful
 
@@ -76,3 +77,7 @@ verified before structural information is used. Optimization requires at least t
 proteins with usable and comparable structural information.
 
 After saving topology, [prepare protein structures](preparing-protein-structures.md).
+
+Use the [custom dataset wizard](../reference/dataset-wizard.md) to open a saved preparation,
+move between steps or create a new revision after publication. The legacy Add dataset route
+continues to support checklist imports.
