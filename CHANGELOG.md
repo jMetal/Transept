@@ -6,6 +6,9 @@ All notable changes to Transept are recorded here. The format follows
 
 ## [Unreleased]
 
+- Save and resume dataset preparations from protein FASTA. Keep uploaded sequences and optionally
+  verify identifiers against UniProtKB or request separate exact and similarity searches.
+
 - List datasets without parsing their distance matrices. Validate the selected dataset and reuse
   the report while its input files stay the same.
 - Reuse file and JAR SHA-256 digests across reruns. Re-read inputs before publishing reports

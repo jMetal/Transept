@@ -238,6 +238,21 @@ sets the jar.
 See the [dataset and report cache reference](docs/reference/dataset-caching.md) for validation,
 invalidation and background processing.
 
+### Start from protein FASTA
+
+Open **Add dataset** and choose **From FASTA sequences** to save a preparation. Whenever possible,
+use UniProt accessions as FASTA identifiers. This makes identification and retrieval of
+corresponding AlphaFold DB models easier. Custom identifiers are supported.
+
+UniProt identification is optional. The uploaded sequences remain the input to future topology
+prediction. A structure from a homologous protein must not automatically be treated as the
+structure of the original sequence. Sequence identity, structural coverage and residue
+correspondence must be verified before structural information is used.
+
+See the [FASTA tutorial](docs/tutorials/import-protein-fasta.md) and
+[preparation reference](docs/reference/fasta-preparation.md) for the available searches and
+the planned topology and structure steps.
+
 ## Development
 
 ```bash

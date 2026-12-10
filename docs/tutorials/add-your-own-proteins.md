@@ -17,6 +17,10 @@ Aquaporins are a good test: they are not G protein-coupled receptors, and each h
 the motif **NPA** (asparagine, proline, alanine) that forms the water pore. A good alignment puts
 each NPA in one column.
 
+If you have unaligned protein sequences without topology, start with
+[Import protein FASTA](import-protein-fasta.md). Use UniProt accessions as FASTA identifiers
+whenever possible to simplify identification and model retrieval. Custom identifiers are supported.
+
 ## Step 1: get the proteins
 
 1. Start Transept with `make run` and open **Add dataset**, in the **Explore** section.
