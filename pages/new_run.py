@@ -5,7 +5,6 @@ import random
 import zipfile
 from collections import Counter
 from datetime import datetime
-from pathlib import Path
 
 import streamlit as st
 
@@ -42,26 +41,6 @@ if settings.problems(current):
 expert = ui.expert_mode_toggle(current)
 
 
-@st.cache_data(show_spinner=False)
-def inspect_dataset(data_root: str, dataset: str, stamp: float):
-    """Proteins, proteins without structure, and the valid and invalid seeds of a dataset."""
-    proteins = datasets.read_topology(datasets.topology_file(data_root, dataset))
-    problems = {
-        tool: datasets.seed_problem(datasets.seed_file(data_root, dataset, tool), proteins)
-        for tool in datasets.list_seed_tools(data_root, dataset)
-    }
-    valid = [tool for tool, problem in problems.items() if problem is None]
-    invalid = {tool: problem for tool, problem in problems.items() if problem is not None}
-    missing = datasets.proteins_without_structure(data_root, dataset, proteins)
-    return proteins, missing, valid, invalid
-
-
-def last_change(data_root: str, dataset: str) -> float:
-    """Latest modification of the dataset's seeds, so that edited files are checked again."""
-    directory = Path(data_root) / "precomputed" / dataset
-    return max((path.stat().st_mtime for path in directory.glob("*.fasta")), default=0.0)
-
-
 DATASET = "new_run_dataset"
 entries = dataset_check.catalogue(settings.all_repositories(current))
 if not entries:
@@ -90,9 +69,10 @@ if chosen.report.status == dataset_check.Status.NOT_USABLE:
         if check.level == dataset_check.Level.ERROR:
             st.error(f"**{check.name}.** {check.message}")
     st.stop()
-proteins, missing, tools, invalid = inspect_dataset(
-    data_root, dataset, last_change(data_root, dataset)
-)
+proteins = datasets.read_topology(datasets.topology_file(data_root, dataset))
+tools = [seed.tool for seed in chosen.report.seeds if seed.problem is None]
+invalid = {seed.tool: seed.problem for seed in chosen.report.seeds if seed.problem}
+missing = [protein.id for protein in chosen.report.proteins if not protein.structure]
 mean_length = sum(len(protein.residues) for protein in proteins) / max(len(proteins), 1)
 st.caption(
     f"{len(proteins)} proteins, {mean_length:.0f} residues on average. The cost of a run grows "
@@ -100,7 +80,8 @@ st.caption(
 )
 if missing:
     st.warning(
-        f"{len(missing)} of {len(proteins)} proteins have no structure, so the lDDT ignores "
+        f"{len(missing)} of {len(proteins)} proteins have missing or invalid structure; "
+        "lDDT ignores "
         f"them: {', '.join(missing)}."
     )
 if invalid:
@@ -399,6 +380,10 @@ with st.expander("Equivalent command line"):
     )
 
 if st.button("Launch", type="primary", disabled=bool(errors)):
+    report = dataset_check.check_dataset(data_root, dataset)
+    if report.status == dataset_check.Status.NOT_USABLE:
+        ui.render_checks(report)
+        st.stop()
     try:
         if count == 1:
             runner.launch(request, current.jar, data_root, root)

@@ -143,6 +143,7 @@ def render_detail(entry: DatasetEntry) -> None:
                         "Length": protein.length,
                         "TM helices": protein.helices,
                         "Distances": protein.structure,
+                        "Structural file problem": protein.structure_problem or "",
                         "PDB": protein.model,
                     }
                     for protein in report.proteins

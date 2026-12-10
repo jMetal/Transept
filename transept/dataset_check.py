@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
 
-from transept import datasets, settings
+from transept import datasets, distances, settings
 
 HELIX = re.compile(f"{datasets.TRANSMEMBRANE}+")
 MINIMUM_PROTEINS = 2
@@ -62,6 +62,7 @@ class ProteinReport:
     helices: int
     structure: bool
     model: bool
+    structure_problem: str | None = None
 
 
 @dataclass(slots=True, frozen=True)
@@ -153,23 +154,28 @@ def _topology_check(proteins: list[datasets.Protein], problem: str | None) -> Ch
             name, Level.ERROR, f"An alignment needs at least {MINIMUM_PROTEINS} proteins; "
             f"this dataset has {len(proteins)}.",
         )  # fmt: skip
+    identifiers = [datasets.normalize_id(protein.id) for protein in proteins]
+    if len(set(identifiers)) != len(identifiers):
+        return Check(name, Level.ERROR, "Duplicate protein identifiers.")
     return Check(name, Level.OK, f"{len(proteins)} proteins.")
 
 
 def _structure_check(proteins: tuple[ProteinReport, ...]) -> Check:
     name = "Structures"
     missing = [protein.id for protein in proteins if not protein.structure]
-    if proteins and len(missing) == len(proteins):
+    usable = len(proteins) - len(missing)
+    if usable < MINIMUM_PROTEINS:
         return Check(
-            name, Level.ERROR, "No protein has distances (`_D.csv`, `_idx.csv`): without "
-            "structures the lDDT is always 0 and the search is not guided by them.",
+            name, Level.ERROR, f"lDDT requires at least two usable protein structures; "
+            f"found {usable}.",
         )  # fmt: skip
     if missing:
         return Check(
-            name, Level.WARNING, f"{len(missing)} of {len(proteins)} proteins have no distances, "
+            name, Level.WARNING, f"{len(missing)} of {len(proteins)} proteins have "
+            "missing or invalid distances, "
             f"so the lDDT ignores them: {', '.join(missing)}.",
         )  # fmt: skip
-    return Check(name, Level.OK, f"Distances of all {len(proteins)} proteins.")
+    return Check(name, Level.OK, f"Structural files of all {len(proteins)} proteins passed checks.")
 
 
 def _model_check(proteins: tuple[ProteinReport, ...]) -> Check:
@@ -196,7 +202,9 @@ def _seed_check(seeds: tuple[SeedReport, ...]) -> Check:
     return Check(name, Level.OK, f"{available}.")
 
 
-def _reference_check(reference: bool) -> Check:
+def _reference_check(reference: bool, problem: str | None) -> Check:
+    if problem:
+        return Check("Reference alignment", Level.ERROR, f"Invalid reference: {problem}")
     if reference:
         return Check("Reference alignment", Level.OK, "Available.")
     return Check(
@@ -208,14 +216,22 @@ def _reference_check(reference: bool) -> Check:
 def check_dataset(data_root: Path | str, dataset: str) -> DatasetReport:
     """Checks a dataset and summarises what it holds; it never fails on broken data."""
     proteins, problem = _read_proteins(data_root, dataset)
-    missing = set(datasets.proteins_without_structure(data_root, dataset, proteins))
+    directory = Path(data_root) / "distances" / dataset
+    problems = {
+        protein.id: distances.structure_problem(
+            directory / f"{protein.id}_D.csv", directory / f"{protein.id}_idx.csv",
+            datasets.structure_model_file(data_root, dataset, protein.id), len(protein.residues),
+        )
+        for protein in proteins
+    }
     protein_reports = tuple(
         ProteinReport(
             protein.id,
             len(protein.residues),
             len(HELIX.findall(protein.topology)),
-            protein.id not in missing,
+            problems[protein.id] is None,
             datasets.structure_model_file(data_root, dataset, protein.id).is_file(),
+            problems[protein.id],
         )
         for protein in proteins
     )
@@ -227,7 +243,9 @@ def check_dataset(data_root: Path | str, dataset: str) -> DatasetReport:
         )
         for tool in (datasets.list_seed_tools(data_root, dataset) if proteins else [])
     )
-    reference = datasets.reference_file(data_root, dataset).is_file()
+    reference_path = datasets.reference_file(data_root, dataset)
+    reference = reference_path.exists()
+    reference_problem = datasets.seed_problem(reference_path, proteins) if reference else None
     checks = [_topology_check(proteins, problem)]
     if protein_reports:
         checks += [
@@ -235,8 +253,10 @@ def check_dataset(data_root: Path | str, dataset: str) -> DatasetReport:
             _model_check(protein_reports),
             _seed_check(seeds),
         ]
-    checks.append(_reference_check(reference))
-    return DatasetReport(dataset, tuple(checks), protein_reports, seeds, reference)
+    checks.append(_reference_check(reference, reference_problem))
+    return DatasetReport(
+        dataset, tuple(checks), protein_reports, seeds, reference and reference_problem is None
+    )
 
 
 def catalogue(repositories: list[settings.Repository]) -> list[DatasetEntry]:

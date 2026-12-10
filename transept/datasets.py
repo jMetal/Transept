@@ -81,6 +81,9 @@ def read_topology(path: Path | str) -> list[Protein]:
         if len(residues) != len(topology):
             raise ValueError(f"{path}: sequence and topology of {header} differ in length")
         proteins.append(Protein(header[1:].split("|")[0].strip(), residues, topology))
+    identifiers = [normalize_id(protein.id) for protein in proteins]
+    if not all(identifiers):
+        raise ValueError(f"{path}: empty protein identifier")
     return proteins
 
 
@@ -167,6 +170,8 @@ def seed_problem(path: Path | str, proteins: list[Protein]) -> str | None:
     aligned_by_id: dict[str, str] = {}
     for header, sequence in records:
         identifier = normalize_id(header)
+        if not identifier:
+            return "empty protein identifier"
         if identifier in aligned_by_id:
             return f"protein '{identifier}' appears twice"
         aligned_by_id[identifier] = sequence.upper().replace(".", "-")
