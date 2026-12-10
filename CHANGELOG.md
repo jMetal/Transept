@@ -6,6 +6,9 @@ All notable changes to Transept are recorded here. The format follows
 
 ## [Unreleased]
 
+- Check structural files and optional references before optimization, use the core's PDB chain
+  selection policy, and distinguish reference pair-count ratio from structural coverage.
+
 ### Changed
 
 - **Population size** is always shown in **New run**, 100 by default and from 20 to 200.
