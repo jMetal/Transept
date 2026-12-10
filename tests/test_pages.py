@@ -1076,6 +1076,90 @@ class TestAddDataset:
         next(b for b in app.button if b.label == "Start exact search").click().run()
         assert started == [{"authorized": True, "email": ""}]
 
+    def test_topology_upload_review_save_and_resume(self, configured, uploads, monkeypatch):
+        from transept import fasta_preparation as fasta
+        from transept import topology_jobs as jobs
+        from transept import topology_preparation as topology
+        from transept import topology_view
+
+        root = fasta.create("cohort", "input.fa", b">a\nACD\n>b\nACA\n>c\nACC\n", False)
+        plotted = []
+        launched = []
+        monkeypatch.setattr(topology_view, "_plot", plotted.append)
+        monkeypatch.setattr(jobs, "start", lambda *args, **kwargs: launched.append(kwargs))
+        app = open_page(ui.ADD_DATASET)
+        app.button_group[0].set_value("From FASTA sequences").run()
+        next(box for box in app.selectbox if box.label == "FASTA preparation").set_value(
+            root.name
+        ).run()
+        assert not launched and not plotted
+        next(box for box in app.radio if box.label == "Topology acquisition").set_value(
+            topology_view.UPLOAD
+        ).run()
+        uploads["Topology file"] = FakeUpload(
+            "predicted_topologies.3line",
+            b">a | TM\nACD\nIMO\n>b | SP+TM\nACA\nSMO\n>c | GLOB\nACC\nOOO\n",
+        )
+        app.run()
+        next(b for b in app.button if b.label == "Validate uploaded topology").click().run()
+        assert not plotted
+        assert "Topology requires review" in texts(app)
+        next(box for box in app.selectbox if box.label == "Review protein").set_value("c").run()
+        assert plotted == ["OOO"]
+        next(b for b in app.button if b.label == "Exclude selected protein").click().run()
+        next(b for b in app.button if b.label == "Save topology preparation").click().run()
+        assert topology.saved(root).is_dir()
+        assert "Structures pending" in [
+            item.value.rstrip(".").split(". ")[-1] for item in app.success
+        ]
+        assert any(
+            button.label == "Download topology predictions" for button in app.get("download_button")
+        )
+        assert not app.exception and not launched
+
+    def test_topology_prediction_requires_consent_and_renders_job_progress(
+        self, configured, monkeypatch
+    ):
+        from transept import fasta_preparation as fasta
+        from transept import topology_jobs as jobs
+
+        root = fasta.create("cohort", "input.fa", b">a\nACD\n>b\nACA\n", False)
+        submitted = []
+
+        def start(*args, **kwargs):
+            submitted.append(kwargs)
+            monkeypatch.setattr(
+                jobs,
+                "status",
+                lambda _: {
+                    "jobId": "mock-job",
+                    "state": "running",
+                    "currentBatch": 1,
+                    "batches": [{"done": [], "members": ["a", "b"]}],
+                    "config": {"mode": "remote"},
+                    "logFile": "mock.log",
+                },
+            )
+
+        monkeypatch.setattr(jobs, "start", start)
+        app = open_page(ui.ADD_DATASET)
+        app.button_group[0].set_value("From FASTA sequences").run()
+        next(box for box in app.selectbox if box.label == "FASTA preparation").set_value(
+            root.name
+        ).run()
+        label = "Predict transmembrane topology"
+        assert next(b for b in app.button if b.label == label).disabled
+        next(
+            box for box in app.checkbox if "sending the selected sequences to BioLib" in box.label
+        ).check().run()
+        assert not submitted
+        next(b for b in app.button if b.label == label).click().run()
+        assert submitted[0]["authorized"]
+        assert len(submitted[0]["input_sha256"]) == 64
+        assert "Topology prediction running" in texts(app)
+        assert any(b.label == "Cancel prediction" for b in app.button)
+        assert not app.exception
+
     def test_should_discard_the_checklist_when_the_files_change(self, configured, uploads):
         # Arrange
         uploads["Sequences"] = FakeUpload("mine.3line", THREE_LINE.encode())

@@ -129,7 +129,10 @@ class TestLearningPath:
         found = tutorials.by_level(tutorials.learning_path())
 
         existing = {
-            level: [item.name for item in items if item.name != tutorials.IMPORT_FASTA]
+            level: [
+                item.name for item in items
+                if item.name not in {tutorials.IMPORT_FASTA, tutorials.PREDICT_TOPOLOGY}
+            ]
             for level, items in found.items()
         }
         assert existing == {
@@ -150,6 +153,16 @@ class TestLearningPath:
         ordered = tutorials.learning_path(tmp_path)
         assert [item.name for item in ordered] == [
             tutorials.ADD_YOUR_OWN_PROTEINS, tutorials.IMPORT_FASTA,
+        ]
+        assert ordered[1].summary
+
+
+    def test_should_place_topology_preparation_after_fasta_import(self, tmp_path):
+        for name in (tutorials.PREDICT_TOPOLOGY, tutorials.IMPORT_FASTA):
+            (tmp_path / f"{name}.md").write_text(f"# {name}\n")
+        ordered = tutorials.learning_path(tmp_path)
+        assert [item.name for item in ordered] == [
+            tutorials.IMPORT_FASTA, tutorials.PREDICT_TOPOLOGY,
         ]
         assert ordered[1].summary
 
