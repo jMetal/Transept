@@ -76,9 +76,40 @@ def _upload(root: Path) -> None:
             )
 
 
+def _remote_ready() -> bool:
+    installed, configured = provider.biolib_readiness()
+    st.caption(f"DeepTMHMM BioLib application release {provider.REMOTE_VERSION}.")
+    st.caption("BioLib SDK installed." if installed else "BioLib SDK missing.")
+    if configured:
+        st.caption("BIOLIB_TOKEN configured (authentication not yet verified).")
+    else:
+        st.warning("BIOLIB_TOKEN missing from the Streamlit server environment.")
+    if not installed:
+        st.warning("Install the optional SDK in the environment running Streamlit.")
+        st.code("python -m pip install '.[biolib]'", language="bash")
+    if not configured:
+        st.code(
+            "conda activate transept\ncd ~/Transept\n"
+            "read -rsp 'BioLib token: ' BIOLIB_TOKEN\nprintf '\\n'\n"
+            "export BIOLIB_TOKEN\nmake run",
+            language="bash",
+        )
+        st.caption(
+            "Stop an existing server and restart from this terminal. Never paste a token here."
+        )
+    st.markdown(
+        "[BioLib account](https://biolib.com/) · "
+        "[Create an API token](https://biolib.com/settings/api-tokens/) · "
+        "[Official SDK setup](https://biolib.com/docs/using-applications/python/) · "
+        "[DeepTMHMM](https://dtu.biolib.com/DeepTMHMM)"
+    )
+    st.caption("In Learn, open Predicting transmembrane topology with DeepTMHMM for the tutorial.")
+    return installed and configured
+
+
 def _start(root: Path, mode: str, authorized: bool, sha256: str) -> None:
     if mode == REMOTE:
-        st.caption(f"BioLib application release {provider.REMOTE_VERSION}.")
+        ready = _remote_ready()
         predictor = provider.Predictor("remote")
     else:
         st.caption(
@@ -104,7 +135,7 @@ def _start(root: Path, mode: str, authorized: bool, sha256: str) -> None:
                     input_sha256=sha256,
                 )
         return
-    if st.button("Predict transmembrane topology", disabled=not authorized):
+    if st.button("Predict transmembrane topology", disabled=not (authorized and ready)):
         _act(jobs.start, root, predictor, authorized=authorized, input_sha256=sha256)
 
 
@@ -118,6 +149,13 @@ def _authorization(root: Path, sha256: str) -> bool:
     return st.checkbox(
         "Authorize sending the selected sequences to BioLib", key=f"{root.name}:{sha256}:consent"
     )
+
+
+def _retry_ready(remote: bool) -> bool:
+    ready = all(provider.biolib_readiness()) if remote else True
+    if not ready:
+        st.warning("Configure the BioLib SDK and BIOLIB_TOKEN before retrying a remote job.")
+    return ready
 
 
 def _job(root: Path, job: dict, live: bool, authorized: bool) -> None:
@@ -146,7 +184,8 @@ def _job(root: Path, job: dict, live: bool, authorized: bool) -> None:
                 "Local waiting stops immediately. BioLib cancellation requires confirmation."
             )
     elif job["state"] in jobs.RETRYABLE:
-        if st.button("Retry failed predictions", disabled=remote and not authorized):
+        ready = _retry_ready(remote)
+        if st.button("Retry failed predictions", disabled=remote and not (authorized and ready)):
             _act(jobs.retry, root, authorized=authorized)
     _job_details(job)
 
