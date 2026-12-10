@@ -11,6 +11,7 @@ import functools
 import zipfile
 from pathlib import Path
 
+from transept import content_cache
 from transept.configuration import parse_configuration
 from transept.parameter_space import ParameterSpec, parse_parameter_space
 
@@ -49,14 +50,14 @@ def _space(algorithm: str) -> str:
     return PARAMETER_SPACES[algorithm]
 
 
-def _key(jar: str | Path) -> tuple[str, float]:
+def _key(jar: str | Path) -> tuple[str, content_cache.FileStamp | None]:
     path = Path(jar)
-    return str(path), path.stat().st_mtime
+    return str(path.resolve()), content_cache.file_stamp(path)
 
 
 @functools.lru_cache(maxsize=32)
-def _entry(jar: str, mtime: float, entry: str) -> str:
-    """Reads a text entry of the jar; the modification time makes a rebuilt jar be read again."""
+def _entry(jar: str, stamp: content_cache.FileStamp | None, entry: str) -> str:
+    """Read a text entry from the current JAR revision."""
     with zipfile.ZipFile(jar) as archive:
         try:
             return archive.read(entry).decode("utf-8")

@@ -35,8 +35,7 @@ if not repair.supported(jar):
     )
     st.stop()
 
-entries = dataset_check.catalogue(settings.all_repositories(current))
-usable = [entry for entry in entries if entry.report.status != dataset_check.Status.NOT_USABLE]
+usable = dataset_check.catalogue(settings.all_repositories(current))
 if not usable:
     st.warning("There are no usable datasets yet: the topology of the proteins comes from one.")
     st.page_link(ui.DATASETS, label="Go to the datasets", icon=":material/dataset:")
@@ -55,6 +54,10 @@ chosen = by_label[
     )
 ]
 data_root, dataset = str(chosen.repository.path), chosen.name
+report = dataset_check.check_dataset(data_root, dataset)
+if report.status == dataset_check.Status.NOT_USABLE:
+    ui.render_checks(report)
+    st.stop()
 topology = datasets.topology_file(data_root, dataset)
 proteins = datasets.read_topology(topology)
 

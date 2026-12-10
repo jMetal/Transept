@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from transept import alignment, analysis, datasets, reference_scores, settings
+from transept import alignment, analysis, content_cache, datasets, reference_scores, settings
 
 TIMEOUT_SECONDS = 120
 MOVED = re.compile(r": (\d+) gap runs moved")
@@ -42,9 +42,13 @@ class Repaired:
     moved_runs: int
 
 
-@lru_cache(maxsize=8)
 def supported(jar: str) -> bool:
-    """Whether the core jar has the `repair` command (versions before 2026-11-19 do not)."""
+    """Whether the current core JAR has the `repair` command."""
+    return _supported(jar, content_cache.file_stamp(Path(jar)))
+
+
+@lru_cache(maxsize=8)
+def _supported(jar: str, stamp: content_cache.FileStamp | None) -> bool:
     try:
         done = subprocess.run(
             [settings.java_command(), "-jar", jar, "repair", "--help"],

@@ -10,6 +10,7 @@ import streamlit as st
 
 from transept import (
     charts,
+    content_cache,
     datasets,
     ensemble,
     exports,
@@ -115,9 +116,11 @@ def _show_against_the_reference(
     best = scores.loc[scores[reference_scores.PAIR_F1].idxmax()]
     metrics = list(reference_scores.METRICS)
     first = finished[0].run
-    seed_table = reference_scores.seed_scores(
-        jar, data_root, first, settings.runs_root(), runs.config(first).get("seedMethods", [])
-    )
+    with content_cache.background_reports() as states:
+        seed_table = reference_scores.seed_scores(
+            jar, data_root, first, settings.runs_root(), runs.config(first).get("seedMethods", [])
+        )
+    ui.render_report_status(states, f"{chosen.key}:seed-reference")
     comparable = seed_table[seed_table["problem"] == ""]
     rows = [
         {
@@ -166,18 +169,16 @@ def _reference_metrics(
     """The metrics of the runs against the reference, if there is one and the jar can compare."""
     if not reference_scores.has_reference(data_root, chosen.dataset):
         return None
-    with st.spinner("Comparing the alignments with the reference..."):
+    with content_cache.background_reports() as states:
         scores = series_analysis.scores_of_runs(jar, data_root, finished, settings.runs_root())
-    if scores is None:
-        st.warning(
-            "The alignments could not be compared with the reference alignment. A build of "
-            "Transept core with the score command is needed: run `make core`."
-        )
+    ui.render_report_status(states, f"{chosen.key}:reference")
+    if scores is None and not states:
+        st.warning("The alignments could not be compared with the reference alignment.")
     return scores
 
 
 @st.cache_data(show_spinner=False, max_entries=4)
-def _cached_summary(paths: tuple[str, ...], knee: int, topology: str):
+def _cached_summary(paths: tuple[str, ...], knee: int, topology: str, stamps):
     """How much the alignments of the aggregate front agree, kept between reruns."""
     return series_analysis.aggregate_summary(
         [Path(path) for path in paths], knee, _proteins(topology)
@@ -185,7 +186,7 @@ def _cached_summary(paths: tuple[str, ...], knee: int, topology: str):
 
 
 @st.cache_data(show_spinner=False, max_entries=4)
-def _cached_consistency(paths: tuple[str, ...], topology: str, known: tuple[str, ...]):
+def _cached_consistency(paths: tuple[str, ...], topology: str, stamps):
     """The GPCRdb consistency of the alignments, kept while the receptors fetched do not change."""
     return series_analysis.gpcrdb_consistency([Path(path) for path in paths], _proteins(topology))
 
@@ -201,7 +202,9 @@ def _gpcrdb_consistency(paths: list[Path], topology: Path) -> list[float | None]
     known = tuple(sorted(r for r in receptors if generic_numbers.cached(r) is not None))
     if not receptors or len(known) < len(receptors):
         return None
-    return _cached_consistency(tuple(str(path) for path in paths), str(topology), known)
+    numbering = [generic_numbers.cache_directory() / f"{entry}.json" for entry in known]
+    stamps = content_cache.file_stamps([topology, *paths, *numbering])
+    return _cached_consistency(tuple(str(path) for path in paths), str(topology), stamps)
 
 
 def _compare_knee_and_medoid(
@@ -258,7 +261,10 @@ def _show_agreement(
         return aggregate
     paths = series_analysis.alignment_paths(finished, aggregate)
     with st.spinner(f"Comparing the {len(aggregate)} alignments of the aggregate front..."):
-        summary = _cached_summary(tuple(str(path) for path in paths), knee, str(topology))
+        summary = _cached_summary(
+            tuple(str(path) for path in paths), knee, str(topology),
+            content_cache.file_stamps([topology, *paths]),
+        )
     if summary is None:
         return aggregate
     contributing = aggregate["seed"].nunique()

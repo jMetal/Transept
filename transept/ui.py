@@ -6,7 +6,7 @@ from dataclasses import replace
 
 import streamlit as st
 
-from transept import dataset_check, runs, series, settings, tutorials
+from transept import content_cache, dataset_check, runs, series, settings, tutorials
 from transept.dataset_check import Level
 
 HOME = "pages/home.py"
@@ -229,3 +229,16 @@ def format_objective(name: str, value: float) -> str:
     if value != value:  # NaN: the objective was not optimised
         return "-"
     return f"{value:.0f}" if name == "SOPwTP" else f"{value:.4f}"
+
+
+def render_report_status(states: set[str], key: str) -> None:
+    """Show report work without interrupting exploration of the saved results."""
+    if "pending" in states:
+        st.info("Computing reports in the background. You can keep exploring these results.")
+        if st.button("Refresh reports", key=f"refresh-reports:{key}"):
+            st.rerun()
+    if "failed" in states:
+        st.warning("A report could not be generated. Check that the inputs are available.")
+        if st.button("Retry reports", key=f"retry-reports:{key}"):
+            content_cache.retry_reports()
+            st.rerun()

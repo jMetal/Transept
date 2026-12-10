@@ -79,6 +79,7 @@ def revision_matches(root: Path, dataset: str, revision: dict) -> bool:
     if not topology.is_file():
         return False
     try:
+        topology_stamp = content_cache.file_stamp(topology)
         proteins = datasets.read_topology(topology)
         paths = {"topology": topology, "reference": datasets.reference_file(root, dataset)}
         distances = root / "distances" / dataset
@@ -86,9 +87,25 @@ def revision_matches(root: Path, dataset: str, revision: dict) -> bool:
             paths[f"distances/{protein.id}"] = distances / f"{protein.id}_D.csv"
             paths[f"indices/{protein.id}"] = distances / f"{protein.id}_idx.csv"
             paths[f"pdb/{protein.id}"] = datasets.structure_model_file(root, dataset, protein.id)
-        return recorded == {role: content_cache.file_digest(path) for role, path in paths.items()}
+        stamps = {role: content_cache.file_stamp(path) for role, path in paths.items()}
+        hashes = {role: content_cache.file_digest(path) for role, path in paths.items()}
+        return (
+            recorded == hashes
+            and stamps["topology"] == topology_stamp
+            and stamps == {role: content_cache.file_stamp(path) for role, path in paths.items()}
+        )
     except (OSError, ValueError):
         return False
+
+
+def confirm_binding(
+    registry: Path, root: Path, dataset: str, dataset_id: str, revision: dict
+) -> bool:
+    """Re-read the archived inputs before assigning the UUID to a new location."""
+    with content_cache.strict_hashes():
+        return revision_matches(root, dataset, revision) and bind_external(
+            registry, root, dataset, dataset_id
+        )
 
 
 def seed_cache_root(runs_root: Path, jar: str, root: Path, dataset: str) -> Path:

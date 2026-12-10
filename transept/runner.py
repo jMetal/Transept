@@ -17,7 +17,7 @@ import threading
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from transept import dataset_identity, options, settings, spaces
+from transept import content_cache, dataset_identity, options, settings, spaces
 
 REQUEST_FILE = "request.json"
 PID_FILE = "pid.txt"
@@ -215,9 +215,14 @@ def launch(request: RunRequest, jar: str, data_root: str, runs_root: Path) -> Pa
         request.dataset,
         managed=root.resolve() == settings.datasets_root().resolve(),
     )
-    arguments = command(request, jar, data_root, runs_root, dataset_id)
+    with content_cache.strict_hashes():
+        jar_digest = content_cache.file_digest(Path(jar))
+        arguments = command(request, jar, data_root, runs_root, dataset_id)
     job.mkdir(parents=True)
-    (job / REQUEST_FILE).write_text(json.dumps(asdict(request), indent=2) + "\n", encoding="utf-8")
+    saved_request = {**asdict(request), "jarSha256": jar_digest}
+    (job / REQUEST_FILE).write_text(
+        json.dumps(saved_request, indent=2) + "\n", encoding="utf-8"
+    )
     with (job / LOG_FILE).open("w", encoding="utf-8") as log:
         process = subprocess.Popen(
             arguments,

@@ -8,7 +8,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-from transept import options, settings
+from transept import content_cache, options, settings
 
 TIMEOUT_SECONDS = 60
 
@@ -125,8 +125,8 @@ def _parse(text: str) -> tuple[Algorithm, ...]:
 
 
 @functools.lru_cache(maxsize=4)
-def _catalogue(jar: str, modified: float) -> tuple[Algorithm, ...]:
-    """Asks the jar once; the modification time makes a rebuilt jar be asked again."""
+def _catalogue(jar: str, stamp: content_cache.FileStamp | None) -> tuple[Algorithm, ...]:
+    """Ask the engine once per JAR revision."""
     command = [settings.java_command(), "-jar", jar, "algorithms"]
     try:
         result = subprocess.run(
@@ -146,4 +146,4 @@ def catalogue(jar: str | Path) -> tuple[Algorithm, ...]:
     path = Path(jar)
     if not path.is_file():
         raise CatalogueError(f"The jar was not found at {jar}")
-    return _catalogue(str(path), path.stat().st_mtime)
+    return _catalogue(str(path.resolve()), content_cache.file_stamp(path))

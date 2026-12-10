@@ -7,9 +7,10 @@ import os
 import shutil
 import subprocess
 from dataclasses import asdict, dataclass, field, replace
+from functools import lru_cache
 from pathlib import Path
 
-from transept import dataset_identity
+from transept import content_cache, dataset_identity
 
 HOME_VARIABLE = "TRANSEPT_HOME"
 JAR_VARIABLE = "TRANSEPT_CORE_JAR"
@@ -240,6 +241,11 @@ def java_version() -> str | None:
     java = java_command()
     if shutil.which(java) is None:
         return None
+    return _java_version(java, content_cache.file_stamp(Path(java)))
+
+
+@lru_cache(maxsize=8)
+def _java_version(java: str, stamp: content_cache.FileStamp | None) -> str:
     result = subprocess.run([java, "-version"], capture_output=True, text=True, timeout=30)
     lines = (result.stderr or result.stdout).strip().splitlines()
     return lines[0] if lines else "java"
@@ -276,13 +282,20 @@ def data_root_of_run(
     unique repository with the recorded dataset name.
     """
     if revision is not None:
-        if recorded and dataset_identity.revision_matches(Path(recorded), dataset, revision):
+        active = {Path(repo.path).resolve(): repo.path for repo in all_repositories(settings)}
+        original = Path(recorded).resolve() if recorded else None
+        if original in active and dataset_identity.revision_matches(original, dataset, revision):
             return recorded
         matches = [
-            repository.path for repository in all_repositories(settings)
-            if dataset_identity.revision_matches(Path(repository.path), dataset, revision)
+            path for root, path in active.items()
+            if root != original and dataset_identity.revision_matches(root, dataset, revision)
         ]
-        return matches[0] if len(matches) == 1 else ""
+        if len(matches) == 1:
+            return matches[0]
+        if original is not None and original not in active:
+            if dataset_identity.revision_matches(original, dataset, revision):
+                return recorded
+        return ""
     if recorded and is_repository(recorded):
         return recorded
     matches = [

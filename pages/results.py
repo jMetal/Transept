@@ -12,6 +12,7 @@ from transept import (
     analysis,
     baselines,
     charts,
+    content_cache,
     dataset_identity,
     datasets,
     ensemble,
@@ -273,12 +274,13 @@ if dataset_available and recorded_id and metadata.get("datasetRevision"):
         settings.runs_root() / "dataset-identities", Path(data_root), run.dataset
     )
     if registered is None and st.button("Link this dataset location to the run’s dataset ID"):
-        if dataset_identity.bind_external(
-            settings.runs_root() / "dataset-identities", Path(data_root), run.dataset, recorded_id
+        if dataset_identity.confirm_binding(
+            settings.runs_root() / "dataset-identities", Path(data_root), run.dataset, recorded_id,
+            metadata["datasetRevision"],
         ):
             st.success("Dataset location linked.")
         else:
-            st.warning("This dataset location already has a different ID.")
+            st.warning("The dataset changed or this location already has a different ID.")
 if not dataset_available:
     data_root = str(run.results)
     st.info("The original dataset revision is unavailable. Showing the files saved with the run.")
@@ -286,7 +288,7 @@ if not dataset_available:
 # with seeds scored by the current tool.
 comparable = config.get("lddtAggregation") in (None, "PAIR_MEAN")
 if comparable and dataset_available:
-    with st.spinner("Scoring the seed alignments..."):
+    with content_cache.background_reports() as seed_states:
         scores = baselines.seed_scores(
             current.jar, data_root, run.dataset, settings.runs_root(),
             config.get("mappingPolicy", "VERIFIED"),
@@ -303,6 +305,8 @@ else:
         )
     scores = pd.DataFrame(columns=["method", "SOPwTP", "lDDT"])
     internal = scores
+    seed_states = set()
+ui.render_report_status(seed_states, f"{run.key}:baselines")
 seeds = scores[scores["method"].isin(config.get("seedMethods", []))]
 # The internal seeds are not in the dataset: they are scored from the files the run recorded.
 if not internal.empty:
@@ -328,9 +332,10 @@ def seeds_in_chart() -> pd.DataFrame | None:
 compromise = None
 metrics = None
 if reference_scores.has_reference(data_root, run.dataset):
-    with st.spinner("Comparing the alignments with the reference..."):
+    with content_cache.background_reports() as reference_states:
         metrics = reference_scores.run_scores(current.jar, data_root, run, settings.runs_root())
-    if metrics is None:
+    ui.render_report_status(reference_states, f"{run.key}:reference")
+    if metrics is None and not reference_states:
         st.warning(
             "The alignments could not be compared with the reference alignment. A build of "
             "Transept core with the score command is needed: run `make core`."
@@ -363,7 +368,7 @@ def pick_from_table(shown: pd.DataFrame, columns: list[str], caption: str) -> No
 
 
 @st.cache_data(show_spinner=False, max_entries=8)
-def cached_front_summary(results: str, rows: tuple[int, ...], knee: int, topology: str):
+def cached_front_summary(results: str, rows: tuple[int, ...], knee: int, topology: str, stamps):
     """How much the alignments of the front agree, kept between reruns."""
     folder = Path(results)
     found = [alignment.read_fasta(folder / f"MSASol{row}.fasta") for row in rows]
@@ -426,12 +431,17 @@ knee = front.knee_row(table)
 if not in_aggregate:
     if ranked is None and len(table) >= 2 and knee is not None:
         front_rows = [int(row) for row in table["row"]]
+        topology_path = datasets.topology_file(data_root, run.dataset)
+        front_stamps = content_cache.file_stamps([
+            topology_path, *(runs.alignment_file(run, row) for row in front_rows)
+        ])
         with st.spinner("Comparing the alignments of the front..."):
             front_summary = cached_front_summary(
                 str(run.results),
                 tuple(front_rows),
                 knee,
-                str(datasets.topology_file(data_root, run.dataset)),
+                str(topology_path),
+                front_stamps,
             )
         if front_summary is not None:
             st.info(ensemble.describe(front_summary), icon=":material/join:")
@@ -619,9 +629,11 @@ def show_against_the_reference(row: int) -> None:
     for column, name in zip(columns, reference_scores.METRICS, strict=True):
         column.metric(name, f"{chosen[name].iloc[0]:.3f}")
     best = metrics.loc[metrics[reference_scores.PAIR_F1].idxmax()]
-    seed_table = reference_scores.seed_scores(
-        current.jar, data_root, run, settings.runs_root(), config.get("seedMethods", [])
-    )
+    with content_cache.background_reports() as states:
+        seed_table = reference_scores.seed_scores(
+            current.jar, data_root, run, settings.runs_root(), config.get("seedMethods", [])
+        )
+    ui.render_report_status(states, f"{run.key}:seed-reference")
     comparable = seed_table[seed_table["problem"] == ""]
     rows = [
         {"alignment": f"MSASol{row} (selected)", **chosen.iloc[0][metric_columns].to_dict()},
@@ -669,7 +681,7 @@ MAX_SUPPORTING = 60
 
 
 @st.cache_data(show_spinner=False, max_entries=8)
-def cached_support(chosen: str, others: tuple[str, ...]):
+def cached_support(chosen: str, others: tuple[str, ...], stamps):
     """The support of an alignment (its file) by other alignments, kept between reruns."""
     rows = alignment.read_fasta(chosen)
     others_rows = [alignment.read_fasta(other) for other in others]
@@ -678,7 +690,7 @@ def cached_support(chosen: str, others: tuple[str, ...]):
 
 
 @st.cache_data(show_spinner=False, max_entries=8)
-def cached_plddt(alignment_path: str, root: str, dataset: str):
+def cached_plddt(alignment_path: str, root: str, dataset: str, stamps):
     """The AlphaFold pLDDT of every cell of an alignment, kept between reruns."""
     rows = alignment.read_fasta(alignment_path)
     models = {row.id: datasets.structure_model_file(root, dataset, row.id) for row in rows}
@@ -719,8 +731,15 @@ else:
     ]
     support_origin = "the run"
 with st.spinner("Measuring the support of every column..."):
-    support = cached_support(str(path), tuple(str(other) for other in support_paths))
-plddt_values = cached_plddt(str(path), str(data_root), run.dataset)
+    support = cached_support(
+        str(path), tuple(str(other) for other in support_paths),
+        content_cache.file_stamps([path, *support_paths]),
+    )
+model_files = [datasets.structure_model_file(data_root, run.dataset, row.id) for row in aligned]
+plddt_values = cached_plddt(
+    str(path), str(data_root), run.dataset,
+    content_cache.file_stamps([path, topology, *model_files]),
+)
 conserved = tracks.conservation(aligned)
 column_plddt = (
     np.nanmean(np.where(np.isfinite(plddt_values), plddt_values, np.nan), axis=0)
@@ -732,14 +751,21 @@ known_receptors = tuple(sorted(r for r in receptors if generic_numbers.cached(r)
 
 
 @st.cache_data(show_spinner=False, max_entries=8)
-def cached_numbering(alignment_path: str, known: tuple[str, ...]):
+def cached_numbering(alignment_path: str, known: tuple[str, ...], topology_path: str, stamps):
     """The GPCRdb number of every cell, for the receptors already fetched; kept between reruns."""
     rows = alignment.read_fasta(alignment_path)
     residues = {receptor: generic_numbers.cached(receptor) for receptor in known}
     return generic_numbers.numbering(rows, proteins, residues)
 
 
-numbers = cached_numbering(str(path), known_receptors) if known_receptors else None
+numbers = (
+    cached_numbering(str(path), known_receptors, str(topology),
+                     content_cache.file_stamps([
+                         path, topology, *(generic_numbers.cache_directory() / f"{entry}.json"
+                                           for entry in known_receptors)
+                     ]))
+    if known_receptors else None
+)
 number_cells = generic_numbers.cells_by_number(numbers) if numbers is not None else {}
 structure_status = {s["protein"]: s.get("status", "") for s in metadata.get("structures", [])}
 

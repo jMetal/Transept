@@ -6,8 +6,9 @@ import re
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
+from threading import Lock
 
-from transept import datasets, distances, settings
+from transept import content_cache, datasets, distances, settings
 
 HELIX = re.compile(f"{datasets.TRANSMEMBRANE}+")
 MINIMUM_PROTEINS = 2
@@ -25,6 +26,7 @@ class Level(Enum):
 class Status(Enum):
     """Whether a dataset can be used."""
 
+    PENDING = "Pending validation"
     READY = "Ready"
     WARNINGS = "Ready, with warnings"
     NOT_USABLE = "Not usable"
@@ -100,6 +102,8 @@ class DatasetReport:
 
     @property
     def status(self) -> Status:
+        if not self.checks:
+            return Status.PENDING
         levels = {check.level for check in self.checks}
         if Level.ERROR in levels:
             return Status.NOT_USABLE
@@ -213,7 +217,7 @@ def _reference_check(reference: bool, problem: str | None) -> Check:
     )  # fmt: skip
 
 
-def check_dataset(data_root: Path | str, dataset: str) -> DatasetReport:
+def _check_dataset(data_root: Path | str, dataset: str) -> DatasetReport:
     """Checks a dataset and summarises what it holds; it never fails on broken data."""
     proteins, problem = _read_proteins(data_root, dataset)
     directory = Path(data_root) / "distances" / dataset
@@ -259,10 +263,60 @@ def check_dataset(data_root: Path | str, dataset: str) -> DatasetReport:
     )
 
 
-def catalogue(repositories: list[settings.Repository]) -> list[DatasetEntry]:
-    """Returns the datasets of the repositories, in that order; a missing repository has none."""
-    return [
-        DatasetEntry(repository, check_dataset(repository.path, name))
-        for repository in repositories
-        for name in datasets.list_datasets(repository.path)
-    ]
+_REPORTS: dict[tuple[Path, str], tuple[tuple, DatasetReport]] = {}
+_REPORT_LOCK = Lock()
+_VALIDATION_LOCKS = tuple(Lock() for _ in range(16))
+_REPORT_LIMIT = 64
+
+
+def _inputs(root: Path, dataset: str) -> tuple:
+    paths = [datasets.topology_file(root, dataset), datasets.reference_file(root, dataset)]
+    for folder, pattern in (("distances", "*.csv"), ("alphafold_pdb", "*.pdb"),
+                            ("precomputed", "*.fasta")):
+        paths.extend(sorted((root / folder / dataset).glob(pattern)))
+    return tuple((path, content_cache.file_stamp(path)) for path in paths)
+
+
+def _remembered(root: Path, dataset: str, inputs: tuple) -> DatasetReport | None:
+    with _REPORT_LOCK:
+        entry = _REPORTS.get((root, dataset))
+        return entry[1] if entry and entry[0] == inputs else None
+
+
+def check_dataset(data_root: Path | str, dataset: str, *, strict: bool = False) -> DatasetReport:
+    """Validate one dataset. Reuse its report while its input files have the same stamps."""
+    root = Path(data_root).resolve()
+    key = (root, dataset)
+    with _VALIDATION_LOCKS[hash(key) % len(_VALIDATION_LOCKS)]:
+        inputs = _inputs(root, dataset)
+        if not strict and (report := _remembered(root, dataset, inputs)) is not None:
+            return report
+        report = _check_dataset(root, dataset)
+        if inputs != _inputs(root, dataset):
+            check = Check(
+                "Dataset inputs", Level.ERROR, "Files changed during validation. Try again."
+            )
+            return DatasetReport(dataset, (check,), (), (), False)
+        with _REPORT_LOCK:
+            _REPORTS.pop(key, None)
+            _REPORTS[key] = (inputs, report)
+            if len(_REPORTS) > _REPORT_LIMIT:
+                _REPORTS.pop(next(iter(_REPORTS)))
+        return report
+
+
+def catalogue(
+    repositories: list[settings.Repository], *, show_cached: bool = False
+) -> list[DatasetEntry]:
+    """Discover datasets without loading matrices. Optionally show current cached reports."""
+    found = []
+    for repository in repositories:
+        root = Path(repository.path).resolve()
+        for name in datasets.list_datasets(root):
+            report = None
+            if show_cached and (root, name) in _REPORTS:
+                report = _remembered(root, name, _inputs(root, name))
+            found.append(DatasetEntry(
+                repository, report or DatasetReport(name, (), (), (), False)
+            ))
+    return found

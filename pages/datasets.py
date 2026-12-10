@@ -80,12 +80,14 @@ def entries_table(entries: list[DatasetEntry]) -> pd.DataFrame:
             {
                 "Dataset": entry.name,
                 "Repository": entry.repository.name,
-                "Proteins": len(entry.report.proteins),
-                "Mean length": round(entry.report.mean_length),
-                "Max length": entry.report.max_length,
-                "Structures": f"{entry.report.structures}/{len(entry.report.proteins)}",
-                "Seed alignments": f"{entry.report.valid_seeds}/{len(entry.report.seeds)}",
-                "Reference": entry.report.reference,
+                "Proteins": len(entry.report.proteins) if entry.report.checks else None,
+                "Mean length": round(entry.report.mean_length) if entry.report.checks else None,
+                "Max length": entry.report.max_length if entry.report.checks else None,
+                "Structures": (f"{entry.report.structures}/{len(entry.report.proteins)}"
+                               if entry.report.checks else None),
+                "Seed alignments": (f"{entry.report.valid_seeds}/{len(entry.report.seeds)}"
+                                    if entry.report.checks else None),
+                "Reference": entry.report.reference if entry.report.checks else None,
                 "Status": entry.report.status.value,
             }
             for entry in entries
@@ -182,7 +184,7 @@ st.page_link(ui.ADD_DATASET, label="Add your own proteins", icon=":material/add_
 current = settings.load_settings()
 render_repositories(current)
 
-entries = dataset_check.catalogue(settings.all_repositories(current))
+entries = dataset_check.catalogue(settings.all_repositories(current), show_cached=True)
 if not entries:
     st.info("There are no datasets yet: add a directory above.")
     st.stop()
@@ -191,4 +193,18 @@ shown = filter_entries(entries)
 if not shown:
     st.info("No dataset matches these filters.")
     st.stop()
-render_detail(pick_entry(shown))
+remembered = st.session_state.get(SELECTED)
+selected_index = next(
+    (i for i, entry in enumerate(shown) if (entry.repository.path, entry.name) == remembered),
+    0,
+)
+selected = shown[selected_index]
+shown[selected_index] = DatasetEntry(
+    selected.repository, dataset_check.check_dataset(selected.repository.path, selected.name)
+)
+picked = pick_entry(shown)
+if picked.report.status == Status.PENDING:
+    picked = DatasetEntry(
+        picked.repository, dataset_check.check_dataset(picked.repository.path, picked.name)
+    )
+render_detail(picked)

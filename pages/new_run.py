@@ -66,15 +66,16 @@ if st.session_state.get(DATASET) not in labels:
 chosen = options_by_label[st.selectbox("Dataset", labels, key=DATASET)]
 dataset = chosen.name
 data_root = chosen.repository.path
-if chosen.report.status == dataset_check.Status.NOT_USABLE:
-    for check in chosen.report.checks:
+report = dataset_check.check_dataset(data_root, dataset)
+if report.status == dataset_check.Status.NOT_USABLE:
+    for check in report.checks:
         if check.level == dataset_check.Level.ERROR:
             st.error(f"**{check.name}.** {check.message}")
     st.stop()
 proteins = datasets.read_topology(datasets.topology_file(data_root, dataset))
-tools = [seed.tool for seed in chosen.report.seeds if seed.problem is None]
-invalid = {seed.tool: seed.problem for seed in chosen.report.seeds if seed.problem}
-missing = [protein.id for protein in chosen.report.proteins if not protein.structure]
+tools = [seed.tool for seed in report.seeds if seed.problem is None]
+invalid = {seed.tool: seed.problem for seed in report.seeds if seed.problem}
+missing = [protein.id for protein in report.proteins if not protein.structure]
 mean_length = sum(len(protein.residues) for protein in proteins) / max(len(proteins), 1)
 st.caption(
     f"{len(proteins)} proteins, {mean_length:.0f} residues on average. The cost of a run grows "
@@ -382,7 +383,7 @@ with st.expander("Equivalent command line"):
     )
 
 if st.button("Launch", type="primary", disabled=bool(errors)):
-    report = dataset_check.check_dataset(data_root, dataset)
+    report = dataset_check.check_dataset(data_root, dataset, strict=True)
     if report.status == dataset_check.Status.NOT_USABLE:
         ui.render_checks(report)
         st.stop()
@@ -393,7 +394,7 @@ if st.button("Launch", type="primary", disabled=bool(errors)):
             launched = series.launch(
                 request, int(count), int(parallel), current.jar, data_root, root
             )
-    except FileExistsError as exception:
+    except OSError as exception:
         st.error(str(exception))
     else:
         if count == 1:
