@@ -1162,6 +1162,42 @@ class TestAddDataset:
         assert any(b.label == "Cancel prediction" for b in app.button)
         assert not app.exception
 
+    def test_topology_remote_setup_without_credentials(self, configured, monkeypatch):
+        from transept import fasta_preparation as fasta
+        from transept import topology_predictor as provider
+        from transept import topology_view
+
+        root = fasta.create("cohort", "input.fa", b">a\nACD\n>b\nACA\n", False)
+        monkeypatch.setattr(provider, "biolib_readiness", lambda: (False, False))
+        app = open_page(ui.ADD_DATASET)
+        app.button_group[0].set_value("From FASTA sequences").run()
+        next(box for box in app.selectbox if box.label == "FASTA preparation").set_value(
+            root.name
+        ).run()
+        next(
+            box for box in app.checkbox if "sending the selected sequences to BioLib" in box.label
+        ).check().run()
+        assert next(b for b in app.button if b.label == "Predict transmembrane topology").disabled
+        assert any("BIOLIB_TOKEN missing" in item.value for item in app.warning)
+        assert any("pip install" in item.value for item in app.get("code"))
+        next(box for box in app.radio if box.label == "Topology acquisition").set_value(
+            topology_view.LOCAL
+        ).run()
+        for label, value in [
+            ("Local executable and arguments", "/bin/true"),
+            ("Installed DeepTMHMM version", "1.0.24"),
+            ("Local model configuration (including CPU or GPU)", "CPU"),
+        ]:
+            next(field for field in app.text_input if field.label == label).set_value(value)
+        app.run()
+        predict = next(b for b in app.button if b.label == "Predict transmembrane topology")
+        assert not predict.disabled
+        next(box for box in app.radio if box.label == "Topology acquisition").set_value(
+            topology_view.UPLOAD
+        ).run()
+        assert any(b.label == "Validate uploaded topology" for b in app.button)
+        assert not app.exception
+
     def test_should_discard_the_checklist_when_the_files_change(self, configured, uploads):
         # Arrange
         uploads["Sequences"] = FakeUpload("mine.3line", THREE_LINE.encode())
