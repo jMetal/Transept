@@ -119,7 +119,7 @@ class TestLaunch:
     def fake_tool(self, monkeypatch: pytest.MonkeyPatch):
         """Replaces the tool by a Python process that sleeps for the given seconds."""
 
-        def fake_command(request, jar, data_root, runs_root):
+        def fake_command(request, jar, data_root, runs_root, dataset_id=None):
             return [sys.executable, "-c", f"import time; print('started'); time.sleep({jar})"]
 
         monkeypatch.setattr(runner, "command", fake_command)

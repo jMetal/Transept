@@ -21,7 +21,7 @@ def fake_tool(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     """Replaces the tool: writes metadata.json after the seconds given as the jar, or as soon as a
     STOP file appears, as the tool does."""
 
-    def fake_command(request, jar, data_root, runs_root):
+    def fake_command(request, jar, data_root, runs_root, dataset_id=None):
         results = runner.run_directory(runs_root, request.dataset, request.run_id)
         code = (
             "import pathlib, time\n"
