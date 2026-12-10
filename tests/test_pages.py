@@ -1198,6 +1198,36 @@ class TestAddDataset:
         assert any(b.label == "Validate uploaded topology" for b in app.button)
         assert not app.exception
 
+    def test_structure_preparation_requires_explicit_sequence_authorization(
+        self, configured, monkeypatch
+    ):
+        from transept import fasta_preparation, structure_jobs, topology_preparation
+        from transept.structure_view import RCSB, UPLOAD
+
+        root = fasta_preparation.create("cohort", "input.fa", b">a\nACD\n>b\nACA\n", False)
+        topology_preparation.import_file(root, b">a | TM\nACD\nIMO\n>b | TM\nACA\nIMO\n")
+        topology_preparation.save(root)
+        calls = []
+        monkeypatch.setattr(structure_jobs, "start", lambda *args: calls.append(args))
+        app = open_page(ui.ADD_DATASET)
+        app.button_group[0].set_value("From FASTA sequences").run()
+        next(box for box in app.selectbox if box.label == "FASTA preparation").set_value(
+            root.name
+        ).run()
+        acquisition = "Structural acquisition"
+        next(box for box in app.radio if box.label == acquisition).set_value(RCSB).run()
+        search = "Search experimental structures"
+        assert next(b for b in app.button if b.label == search).disabled
+        assert not calls
+        next(box for box in app.checkbox if box.label == "Authorize sending sequences to RCSB PDB"
+             ).check().run()
+        next(b for b in app.button if b.label == search).click().run()
+        assert calls[0][1:3] == ("rcsb", ["a", "b"])
+        assert calls[0][3]["authorized"]
+        next(box for box in app.radio if box.label == acquisition).set_value(UPLOAD).run()
+        assert not app.exception
+        assert len(calls) == 1
+
     def test_should_discard_the_checklist_when_the_files_change(self, configured, uploads):
         # Arrange
         uploads["Sequences"] = FakeUpload("mine.3line", THREE_LINE.encode())
