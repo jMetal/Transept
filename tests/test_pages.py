@@ -1122,8 +1122,10 @@ class TestAddDataset:
     ):
         from transept import fasta_preparation as fasta
         from transept import topology_jobs as jobs
+        from transept import topology_predictor as provider
 
         root = fasta.create("cohort", "input.fa", b">a\nACD\n>b\nACA\n", False)
+        monkeypatch.setattr(provider, "biolib_readiness", lambda: (True, True))
         submitted = []
 
         def start(*args, **kwargs):
