@@ -102,13 +102,35 @@ def recognize(identifier: str) -> str | None:
     return None
 
 
-def request(url: str, data: bytes | None = None) -> tuple[bytes, dict]:
+class _CheckedRedirect(urllib.request.HTTPRedirectHandler):
+    def __init__(self, allow_url):
+        self.allow_url = allow_url
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not self.allow_url(newurl):
+            raise ValueError("Unsupported provider redirect.")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def request(
+    url: str, data: bytes | None = None, *, limit: int | None = None,
+    allow_url=None, content_type: str | None = None,
+) -> tuple[bytes, dict]:
     """Read a provider response, retrying throttled requests and transient reads."""
     query = urllib.request.Request(url, data=data, headers={"User-Agent": USER_AGENT})
+    if content_type:
+        query.add_header("Content-Type", content_type)
+    open_request = (
+        urllib.request.build_opener(_CheckedRedirect(allow_url)).open
+        if allow_url else urllib.request.urlopen
+    )
     for attempt in range(3):
         try:
-            with urllib.request.urlopen(query, timeout=TIMEOUT_SECONDS) as reply:
-                return reply.read(), {k.lower(): v for k, v in reply.headers.items()}
+            with open_request(query, timeout=TIMEOUT_SECONDS) as reply:
+                body = reply.read(limit + 1) if limit is not None else reply.read()
+                if limit is not None and len(body) > limit:
+                    raise ValueError("Provider response exceeds the download limit.")
+                return body, {k.lower(): v for k, v in reply.headers.items()}
         except urllib.error.HTTPError as error:
             retryable = error.code == 429 or (data is None and error.code in (500, 502, 503, 504))
             if attempt == 2 or not retryable:

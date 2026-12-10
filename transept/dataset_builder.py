@@ -6,6 +6,7 @@ dataset; only then are they moved to the repository, so a repository never holds
 
 from __future__ import annotations
 
+import fcntl
 import re
 import shutil
 from dataclasses import dataclass
@@ -230,7 +231,10 @@ def stage(files: DatasetFiles, staging: Path, repository: Path | str) -> StagedD
     return StagedDataset(files.name, root, report, tuple(notes))
 
 
-def publish(staged: StagedDataset, repository: Path) -> None:
+def publish(
+    staged: StagedDataset, repository: Path, *,
+    dataset_id: str | None = None, provenance: Path | None = None,
+) -> None:
     """Moves a checked dataset to a repository; its files leave the staging directory.
 
     Raises:
@@ -238,24 +242,50 @@ def publish(staged: StagedDataset, repository: Path) -> None:
     """
     if staged.report.status == dataset_check.Status.NOT_USABLE:
         raise DatasetBuildError(f"{staged.name} cannot be used: see its checklist.")
+    repository.mkdir(parents=True, exist_ok=True)
+    with (repository / ".publication.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        _publish_files(staged, repository, dataset_id, provenance)
+
+
+def _publish_files(staged: StagedDataset, repository: Path, dataset_id, provenance) -> None:
     check_name(staged.name, repository)
     name = staged.name
-    for relative in (
+    topology = Path("sequences") / "tmregions" / f"{name}{datasets.TOPOLOGY_SUFFIX}"
+    paths = (
         Path("distances") / name,
         Path("alphafold_pdb") / name,
         Path("precomputed") / name,
         Path("reference_alignments") / f"{name}.fasta",
-        # Last: the topology is what makes it a dataset of the repository
-        Path("sequences") / "tmregions" / f"{name}{datasets.TOPOLOGY_SUFFIX}",
-    ):
-        source = staged.root / relative
-        if source.exists():
-            target = repository / relative
-            target.parent.mkdir(parents=True, exist_ok=True)
-            if target.exists():
-                raise DatasetBuildError(
-                    f"{target} already exists: move it away, or choose another name."
-                )
+        Path("structure_provenance") / name,
+    )
+    moves = [(staged.root / relative, repository / relative) for relative in paths
+             if (staged.root / relative).exists()]
+    if provenance is not None and provenance != staged.root / "structure_provenance" / name:
+        raise DatasetBuildError("Unexpected provenance path.")
+    identity = dataset_identity.managed_id_file(repository, name)
+    for target in [*(target for _, target in moves), repository / topology]:
+        if target.exists():
+            raise DatasetBuildError(f"{target} already exists. Choose another dataset name.")
+        target.parent.mkdir(parents=True, exist_ok=True)
+    completed = []
+    registered = False
+    try:
+        for source, target in moves:
             shutil.move(source, target)
-    dataset_identity.identity(repository, repository, name, managed=True)
+            completed.append((source, target))
+        if dataset_id is not None:
+            registered = not identity.exists()
+            if dataset_identity._register(identity, dataset_id) != dataset_id:
+                raise DatasetBuildError("A different dataset UUID is already registered.")
+        else:
+            dataset_identity.identity(repository, repository, name, managed=True)
+        # The topology file makes the dataset visible to the catalogue.
+        (staged.root / topology).replace(repository / topology)
+    except (OSError, ValueError):
+        if registered:
+            identity.unlink(missing_ok=True)
+        for source, target in reversed(completed):
+            shutil.move(target, source)
+        raise
     shutil.rmtree(staged.root, ignore_errors=True)

@@ -57,12 +57,13 @@ def write_distances(model: Path, directory: Path, protein: str) -> None:
     coordinates, numbers = read_calpha(model)
     if np.any(numbers <= 0) or np.any(np.diff(numbers) < 0):
         raise StructureError(f"{model.name} has invalid residue numbering")
-    matrix = np.linalg.norm(coordinates[:, None, :] - coordinates[None, :, :], axis=2)
     directory.mkdir(parents=True, exist_ok=True)
-    np.savetxt(
-        directory / f"{protein}_D.csv", np.minimum(matrix, MAX_DISTANCE),
-        fmt="%.4f", delimiter=",",
-    )
+    with (directory / f"{protein}_D.csv").open("w", encoding="ascii") as output:
+        for start in range(0, len(numbers), 128):
+            block = coordinates[start:start + 128, None, :] - coordinates[None, :, :]
+            matrix = np.linalg.norm(block, axis=2)
+            np.minimum(matrix, MAX_DISTANCE, out=matrix)
+            np.savetxt(output, matrix, fmt="%.4f", delimiter=",")
     np.savetxt(directory / f"{protein}_idx.csv", numbers, fmt="%d")
 
 
