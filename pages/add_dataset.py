@@ -4,7 +4,7 @@ guided by a checklist."""
 import pandas as pd
 import streamlit as st
 
-from transept import dataset_builder, fasta_view, settings, tutorials, ui, uniprot_import
+from transept import dataset_builder, settings, tutorials, ui, uniprot_import
 from transept.dataset_builder import DatasetBuildError, DatasetFiles, Source
 from transept.dataset_check import Status
 
@@ -13,7 +13,6 @@ SIGNATURE = "add_dataset_signature"
 IMPORTED = "add_dataset_imported"
 FROM_UNIPROT = "From UniProt and AlphaFold DB"
 FROM_FILES = "From my files"
-FROM_FASTA = "From FASTA sequences"
 EXAMPLE = "P30301 P29972 P41181 Q92482 P55087 P55064 O14520 O43315"
 
 
@@ -126,17 +125,15 @@ name = st.text_input(
     "Name of the dataset", help="Letters, digits, '.', '_' and '-'; for example my_receptors."
 ).strip()
 origin = st.segmented_control(
-    "Where are your proteins?", [FROM_UNIPROT, FROM_FILES, FROM_FASTA], default=FROM_UNIPROT
+    "Where are your proteins?", [FROM_UNIPROT, FROM_FILES], default=FROM_UNIPROT
 )
-tutorial_name = tutorials.IMPORT_FASTA if origin == FROM_FASTA else tutorials.ADD_YOUR_OWN_PROTEINS
+st.page_link(ui.CUSTOM_DATASETS, label="Start with FASTA in Add your own dataset")
+tutorial_name = tutorials.ADD_YOUR_OWN_PROTEINS
 tutorial = tutorials.tutorial_named(tutorial_name)
 if tutorial is not None:
     with st.expander("Follow the tutorial", icon=":material/school:"):
         ui.show_tutorial(tutorial)
 
-if origin == FROM_FASTA:
-    fasta_view.render(name)
-    st.stop()
 if origin == FROM_FILES:
     topology_source, structures, given, _ = from_files()
 else:

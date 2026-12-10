@@ -7,13 +7,11 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-from transept import content_cache, structure_view, topology_preparation, topology_view
+from transept import content_cache
 from transept import fasta_preparation as preparation
 from transept import identification_jobs as jobs
 from transept.protein_identification import Status
 
-DRAFT = "fasta-preparation"
-DRAFT_TO_OPEN = "fasta-preparation-to-open"
 RECOGNIZED = {Status.EXACT_MATCH, Status.ISOFORM_MATCH}
 
 
@@ -25,47 +23,6 @@ def _validate(data: bytes) -> preparation.FastaCheck:
 @st.cache_data(max_entries=8, show_spinner=False)
 def _manifest(path: Path, stamp: content_cache.FileStamp | None) -> dict:
     return preparation.read(path)
-
-
-def _import(name: str) -> None:
-    source = st.file_uploader(
-        "Protein FASTA",
-        type=["fasta", "fa", "faa", "fas", "fsa", "txt"],
-        help=preparation.IDENTIFIER_ADVICE,
-    )
-    identify = st.checkbox("Identify proteins using UniProt (recommended)", value=True)
-    if source is None:
-        return
-    data = source.getvalue()
-    checked = _validate(data)
-    for error in checked.errors:
-        st.error(error)
-    for warning in checked.warnings:
-        st.warning(warning)
-    if checked.proteins:
-        st.caption(f"{len(checked.proteins)} FASTA records read.")
-        st.dataframe(
-            pd.DataFrame(
-                [
-                    {
-                        "Original identifier": p.original_id,
-                        "Internal identifier": p.internal_id,
-                        "Residues": len(p.sequence),
-                        "UniProt hint": p.uniprot_hint,
-                    }
-                    for p in checked.proteins
-                ]
-            ),
-            hide_index=True,
-        )
-    if st.button("Save FASTA preparation", disabled=bool(checked.errors or not name)):
-        try:
-            root = preparation.create(name, source.name, data, identify)
-        except (OSError, ValueError) as error:
-            st.error(str(error))
-        else:
-            st.session_state[DRAFT_TO_OPEN] = root.name
-            st.rerun()
 
 
 def _start(root: Path, method: str, targets: dict, authorized: bool = False, email: str = ""):
@@ -239,7 +196,7 @@ def _identification_actions(root: Path, proteins: dict, selection: dict, evidenc
         _save_selection(root, selection["included"], False)
 
 
-def _draft(root: Path, *, sequences_only: bool = False) -> None:
+def render_sequences(root: Path) -> None:
     path = root / "preparation.json"
     manifest = _manifest(path, content_cache.file_stamp(path))
     proteins = {p["internal_id"]: p for p in manifest["proteins"]}
@@ -267,41 +224,3 @@ def _draft(root: Path, *, sequences_only: bool = False) -> None:
         (root / "original.fasta").read_bytes(),
         file_name=manifest["originalFilename"],
     )
-    if sequences_only:
-        return
-    topology_view.render(
-        root,
-        manifest,
-        proteins,
-        selection,
-        evidence,
-        active,
-    )
-    if bundle := topology_preparation.saved(root):
-        selected = {key: proteins[key] for key in selection["included"]}
-        structure_view.render(root, bundle, manifest, selected, evidence)
-
-
-
-def render_sequences(root: Path) -> None:
-    _draft(root, sequences_only=True)
-
-
-def render(name: str) -> None:
-    st.caption(preparation.IDENTIFIER_ADVICE)
-    choices = dict((root.name, (root, label)) for root, label in preparation.preparations())
-    pending = st.session_state.pop(DRAFT_TO_OPEN, None)
-    if pending in choices:
-        st.session_state[DRAFT] = pending
-    selected = st.selectbox(
-        "FASTA preparation",
-        ["", *choices],
-        key=DRAFT,
-        format_func=lambda key: (
-            f"{choices[key][1]} ({key[:8]})" if key in choices else "New FASTA preparation"
-        ),
-    )
-    if selected:
-        _draft(choices[selected][0])
-    else:
-        _import(name)
