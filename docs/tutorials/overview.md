@@ -265,3 +265,5 @@ this feature can still be opened.
 | Intermediate | [What Transept optimises](what-transept-optimises.md) | SOPwTP, lDDT and coverage in detail, how to read their values, and what none of them measures |
 | Advanced | [Choose an algorithm](choose-an-algorithm.md) | How the search works, NSGA-II and its defaults, the other algorithms and how to configure them |
 | Advanced | [Choose the operators](operators.md) | The crossovers and mutations, and when each one helps |
+
+See [Preparing protein structures](preparing-protein-structures.md) for the FASTA-to-dataset workflow.

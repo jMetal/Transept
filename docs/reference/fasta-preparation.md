@@ -45,15 +45,15 @@ is supplied at submission and is not written to the preparation.
 The [topology preparation reference](topology-preparation.md) describes acquisition, validation,
 caching and the saved three-line output. Use the same FASTA workspace for all three modes.
 
-Phase 5 will acquire existing models from AlphaFold DB, find experimental RCSB PDB models using
-accessions or sequences, accept researcher-provided PDBs, and prepare inputs for future
-ColabFold or AlphaFold prediction. Downloading a model and predicting a new one are separate
-operations. User uploads will accept a mapping from the internal protein ID to the structural
-file, model and chain. The original structure, source/accession, selected model and chain,
-residue mapping, sequence identity, structural and TM structural coverage, and prediction
-confidence where available must be preserved.
+Structural preparation can retrieve existing AlphaFold DB models, discover experimental RCSB PDB
+models by sequence, and accept researcher-provided PDB or mmCIF files. The workspace stores the
+original structure, source, selected model and chain, residue correspondence, structural and
+TM structural coverage, and confidence where applicable. Export the missing sequences to prepare
+models independently.
 
 A structure from a homologous protein must not automatically be treated as the structure of
 the original sequence. Sequence identity, structural coverage and residue correspondence must
 be verified before structural information is used. The structural optimization gate requires
 at least two distinct proteins with usable and comparable structural information.
+
+See the [structural preparation reference](structural-preparation.md) after validating topology.

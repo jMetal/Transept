@@ -174,10 +174,11 @@ Press **Save topology preparation**, then **Download topology predictions**. The
 the original uppercase amino acids, and one validated label per residue. **Download TM segment
 report** exports counts and orientations for individual helices in CSV.
 
-The saved draft shows **Structures pending**. The FASTA workflow will acquire and map structures
-in Phase 5. Structural optimization requires usable, comparable structural information for at
+The saved draft shows **Structures pending**. Continue in **Structural preparation** to acquire and map structures. Structural optimization requires usable, comparable structural information for at
 least two distinct proteins.
 
 Hallgren et al. (2022). *DeepTMHMM predicts alpha and beta transmembrane proteins using deep neural
 networks*. bioRxiv preprint, article 2022.04.08.487609, posted April 10, 2022.
 [DOI 10.1101/2022.04.08.487609](https://doi.org/10.1101/2022.04.08.487609)
+
+Continue with [Preparing protein structures](preparing-protein-structures.md) after saving topology.

@@ -156,3 +156,5 @@ machine with those files**. Then continue from Step 2.
   which also explains how structures are matched to sequences.
 - Transept does not yet remove the datasets you add. To remove one, delete its files from the
   `datasets/` folder of Transept.
+
+For sequence-first datasets, see [Preparing protein structures](preparing-protein-structures.md).

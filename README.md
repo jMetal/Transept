@@ -275,7 +275,7 @@ corresponding AlphaFold DB models easier. Custom identifiers are supported.
 UniProt identification is optional. Predict topology from the original residues with
 DeepTMHMM through BioLib or a licensed local installation, or upload existing predictions
 offline. Review individual helices and save a validated three-line file in the draft.
-Structural preparation is the next planned step.
+Structural preparation follows topology validation.
 
 See [Import protein FASTA](docs/tutorials/import-protein-fasta.md),
 [Predicting transmembrane topology with DeepTMHMM](docs/tutorials/predicting-transmembrane-topology.md),
@@ -299,3 +299,5 @@ it under "Cite this repository". The changes of every version are in [CHANGELOG.
 
 Transept is free software, distributed under the
 [GNU General Public License v3.0](LICENSE).
+
+After validating topology, [prepare and publish a structural dataset](docs/tutorials/preparing-protein-structures.md).

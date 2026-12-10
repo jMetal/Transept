@@ -66,13 +66,13 @@ In **Transmembrane topology**, choose BioLib, a local DeepTMHMM installation, or
 three-line upload. Review the results against the original FASTA and save a validated topology
 preparation. Follow [Predicting transmembrane topology with DeepTMHMM](predicting-transmembrane-topology.md).
 
-Phase 5 will provide existing AlphaFold DB models where available, experimental structures
-from RCSB PDB with verified chain selection, **Upload your own structures**, and an interface
-for future prediction of missing structures. Obtaining suitable structures is the main
-limitation for unknown proteins. A UniProt accession can help locate a model, but suitable
-models are unavailable for some accessions. Uploading a compatible model does not require one.
+In **Structural preparation**, retrieve existing AlphaFold DB models, search for experimental
+structures in RCSB PDB, or upload PDB and mmCIF files. A UniProt accession can help locate
+an existing model. Upload and sequence-based RCSB discovery also work for unidentified proteins.
 
 A structure from a homologous protein must not automatically be treated as the structure of the
 original sequence. Sequence identity, structural coverage and residue correspondence must be
 verified before structural information is used. Optimization requires at least two distinct
 proteins with usable and comparable structural information.
+
+After saving topology, [prepare protein structures](preparing-protein-structures.md).

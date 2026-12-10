@@ -6,6 +6,10 @@ All notable changes to Transept are recorded here. The format follows
 
 ## [Unreleased]
 
+- Prepare structural datasets from validated FASTA drafts using AlphaFold DB, experimental RCSB PDB
+  discovery, or PDB and mmCIF uploads. Verify residue correspondence and distance matrices before
+  publishing with the draft UUID.
+
 - Show local BioLib SDK and token configuration status before remote topology prediction,
   and provide safe diagnostics and step-by-step authentication instructions.
 

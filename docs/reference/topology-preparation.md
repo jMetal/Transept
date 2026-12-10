@@ -74,7 +74,9 @@ rebind to the current internal ID and retain the original source. Uploads and co
 annotations do not seed the predictor cache. The cache does not store plots or full native
 output trees. Workspace and cache retention follow the local research project's storage policy.
 
-Phase 5 can locate the current validated bundle through
+Structural preparation locates the current validated bundle through
 `topology_preparation.saved(root)` and use its original sequences and topology for residue
-mapping. Its managed publishing flow must preserve the FASTA preparation UUID and apply
+mapping. Its managed publishing flow preserves the FASTA preparation UUID and applies
 the existing structural readiness check.
+
+The [structural preparation reference](structural-preparation.md) describes model acquisition and publication.
