@@ -1028,23 +1028,39 @@ class TestAddDataset:
         assert not app.exception
         assert "cannot name a file" in texts(app)
 
+    @staticmethod
+    def _wizard_step(app: AppTest, step: int) -> None:
+        next(group for group in app.button_group if group.label == "Preparation steps").set_value(
+            step
+        ).run()
+
+    def _open_wizard(self, dataset_id: str, step: int) -> AppTest:
+        app = open_page(ui.CUSTOM_DATASETS)
+        next(box for box in app.selectbox if box.label == "Dataset preparation").set_value(
+            dataset_id
+        ).run()
+        next(b for b in app.button if b.label == "Edit").click().run()
+        self._wizard_step(app, step)
+        return app
+
     def test_should_import_and_resume_fasta_without_network(self, configured, uploads, monkeypatch):
         from transept import fasta_preparation, uniprot_import
 
         requests = []
         monkeypatch.setattr(uniprot_import, "request", lambda *args: requests.append(args))
         uploads["Protein FASTA"] = FakeUpload("raw.fasta", b">P07550 original\nAcD\n>custom\nACDE")
-        app = open_page(ui.ADD_DATASET)
+        app = open_page(ui.CUSTOM_DATASETS)
+        next(b for b in app.button if b.label == "New dataset").click().run()
         app.text_input[0].set_value("from_fasta").run()
-        app.button_group[0].set_value("From FASTA sequences").run()
         identify = next(box for box in app.checkbox if "recommended" in box.label)
         assert identify.value
         identify.uncheck().run()
         next(b for b in app.button if b.label == "Save FASTA preparation").click().run()
 
         assert not app.exception
-        assert "Topology preparation: pending" in texts(app)
         assert "SKIPPED" in list(app.dataframe[0].value["Status"])
+        self._wizard_step(app, 1)
+        assert "Topology preparation: pending" in texts(app)
         assert not requests
         assert not settings.datasets_root().exists()
         root, _ = fasta_preparation.preparations()[0]
@@ -1060,11 +1076,7 @@ class TestAddDataset:
         )
         started = []
         monkeypatch.setattr(identification_jobs, "start", lambda *args, **kw: started.append(kw))
-        app = open_page(ui.ADD_DATASET)
-        app.button_group[0].set_value("From FASTA sequences").run()
-        next(box for box in app.selectbox if box.label == "FASTA preparation").set_value(
-            root.name
-        ).run()
+        app = self._open_wizard(root.name, 0)
         next(choice for choice in app.radio if choice.label == "Identification method").set_value(
             "Exact sequence search"
         ).run()
@@ -1087,11 +1099,7 @@ class TestAddDataset:
         launched = []
         monkeypatch.setattr(topology_view, "_plot", plotted.append)
         monkeypatch.setattr(jobs, "start", lambda *args, **kwargs: launched.append(kwargs))
-        app = open_page(ui.ADD_DATASET)
-        app.button_group[0].set_value("From FASTA sequences").run()
-        next(box for box in app.selectbox if box.label == "FASTA preparation").set_value(
-            root.name
-        ).run()
+        app = self._open_wizard(root.name, 1)
         assert not launched and not plotted
         next(box for box in app.radio if box.label == "Topology acquisition").set_value(
             topology_view.UPLOAD
@@ -1109,9 +1117,10 @@ class TestAddDataset:
         next(b for b in app.button if b.label == "Exclude selected protein").click().run()
         next(b for b in app.button if b.label == "Save topology preparation").click().run()
         assert topology.saved(root).is_dir()
-        assert "Structures pending" in [
-            item.value.rstrip(".").split(". ")[-1] for item in app.success
-        ]
+        assert any("Existing validated topology detected" in item.value for item in app.success)
+        from transept import wizard_state
+
+        assert wizard_state.restore(root).status[2] == wizard_state.PENDING
         assert any(
             button.label == "Download topology predictions" for button in app.get("download_button")
         )
@@ -1144,11 +1153,7 @@ class TestAddDataset:
             )
 
         monkeypatch.setattr(jobs, "start", start)
-        app = open_page(ui.ADD_DATASET)
-        app.button_group[0].set_value("From FASTA sequences").run()
-        next(box for box in app.selectbox if box.label == "FASTA preparation").set_value(
-            root.name
-        ).run()
+        app = self._open_wizard(root.name, 1)
         label = "Predict transmembrane topology"
         assert next(b for b in app.button if b.label == label).disabled
         next(
@@ -1169,11 +1174,7 @@ class TestAddDataset:
 
         root = fasta.create("cohort", "input.fa", b">a\nACD\n>b\nACA\n", False)
         monkeypatch.setattr(provider, "biolib_readiness", lambda: (False, False))
-        app = open_page(ui.ADD_DATASET)
-        app.button_group[0].set_value("From FASTA sequences").run()
-        next(box for box in app.selectbox if box.label == "FASTA preparation").set_value(
-            root.name
-        ).run()
+        app = self._open_wizard(root.name, 1)
         next(
             box for box in app.checkbox if "sending the selected sequences to BioLib" in box.label
         ).check().run()
@@ -1209,11 +1210,7 @@ class TestAddDataset:
         topology_preparation.save(root)
         calls = []
         monkeypatch.setattr(structure_jobs, "start", lambda *args: calls.append(args))
-        app = open_page(ui.ADD_DATASET)
-        app.button_group[0].set_value("From FASTA sequences").run()
-        next(box for box in app.selectbox if box.label == "FASTA preparation").set_value(
-            root.name
-        ).run()
+        app = self._open_wizard(root.name, 2)
         acquisition = "Structural acquisition"
         next(box for box in app.radio if box.label == acquisition).set_value(RCSB).run()
         search = "Search experimental structures"
