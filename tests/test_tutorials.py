@@ -128,7 +128,11 @@ class TestLearningPath:
     def test_should_place_the_written_tutorials_in_their_levels(self):
         found = tutorials.by_level(tutorials.learning_path())
 
-        assert {level: [item.name for item in items] for level, items in found.items()} == {
+        existing = {
+            level: [item.name for item in items if item.name != tutorials.IMPORT_FASTA]
+            for level, items in found.items()
+        }
+        assert existing == {
             "Basic": [
                 tutorials.OVERVIEW,
                 tutorials.ADD_YOUR_OWN_PROTEINS,
@@ -139,6 +143,15 @@ class TestLearningPath:
             "Intermediate": [tutorials.WHY_SEVERAL_OBJECTIVES, tutorials.WHAT_TRANSEPT_OPTIMISES],
             "Advanced": [tutorials.CHOOSE_AN_ALGORITHM, tutorials.OPERATORS],
         }
+
+    def test_should_place_the_fasta_tutorial_after_prepared_imports(self, tmp_path):
+        for name in (tutorials.IMPORT_FASTA, tutorials.ADD_YOUR_OWN_PROTEINS):
+            (tmp_path / f"{name}.md").write_text(f"# {name}\n")
+        ordered = tutorials.learning_path(tmp_path)
+        assert [item.name for item in ordered] == [
+            tutorials.ADD_YOUR_OWN_PROTEINS, tutorials.IMPORT_FASTA,
+        ]
+        assert ordered[1].summary
 
 
 class TestListTutorials:

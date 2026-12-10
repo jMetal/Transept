@@ -1028,6 +1028,54 @@ class TestAddDataset:
         assert not app.exception
         assert "cannot name a file" in texts(app)
 
+    def test_should_import_and_resume_fasta_without_network(self, configured, uploads, monkeypatch):
+        from transept import fasta_preparation, uniprot_import
+
+        requests = []
+        monkeypatch.setattr(uniprot_import, "request", lambda *args: requests.append(args))
+        uploads["Protein FASTA"] = FakeUpload("raw.fasta", b">P07550 original\nAcD\n>custom\nACDE")
+        app = open_page(ui.ADD_DATASET)
+        app.text_input[0].set_value("from_fasta").run()
+        app.button_group[0].set_value("From FASTA sequences").run()
+        identify = next(box for box in app.checkbox if "recommended" in box.label)
+        assert identify.value
+        identify.uncheck().run()
+        next(b for b in app.button if b.label == "Save FASTA preparation").click().run()
+
+        assert not app.exception
+        assert "Topology preparation: pending" in texts(app)
+        assert "SKIPPED" in list(app.dataframe[0].value["Status"])
+        assert not requests
+        assert not settings.datasets_root().exists()
+        root, _ = fasta_preparation.preparations()[0]
+        assert (root / "original.fasta").read_bytes() == uploads["Protein FASTA"].data
+        app.run()
+        assert not requests
+
+    def test_sequence_search_requires_explicit_consent(self, configured, monkeypatch):
+        from transept import fasta_preparation, identification_jobs
+
+        root = fasta_preparation.create(
+            "from_fasta", "raw.fasta", b">p1\nACD\n>p2\nACDE", True
+        )
+        started = []
+        monkeypatch.setattr(identification_jobs, "start", lambda *args, **kw: started.append(kw))
+        app = open_page(ui.ADD_DATASET)
+        app.button_group[0].set_value("From FASTA sequences").run()
+        next(box for box in app.selectbox if box.label == "FASTA preparation").set_value(
+            root.name
+        ).run()
+        next(choice for choice in app.radio if choice.label == "Identification method").set_value(
+            "Exact sequence search"
+        ).run()
+        next(box for box in app.checkbox if box.label == "All unresolved proteins").check().run()
+        button = next(b for b in app.button if b.label == "Start exact search")
+        assert button.disabled and not started
+        next(box for box in app.checkbox if box.label.startswith("Authorize")).check().run()
+        assert not started
+        next(b for b in app.button if b.label == "Start exact search").click().run()
+        assert started == [{"authorized": True, "email": ""}]
+
     def test_should_discard_the_checklist_when_the_files_change(self, configured, uploads):
         # Arrange
         uploads["Sequences"] = FakeUpload("mine.3line", THREE_LINE.encode())
