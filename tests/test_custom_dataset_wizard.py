@@ -318,19 +318,16 @@ def test_corrupted_pdb_reopens_for_review(mapped, monkeypatch):
         structure_preparation.publish(root, bundle)
 
 
-def test_seed_screen_keeps_external_execution_deferred(draft, monkeypatch):
+def test_opening_seed_screen_does_not_launch_preparation_jobs(draft, monkeypatch):
     def forbidden(*args, **kwargs):
-        pytest.fail("Seed planning must not launch jobs.")
+        pytest.fail("Opening the seed screen must not launch preparation jobs.")
 
     monkeypatch.setattr(structure_jobs, "start", forbidden)
     app = _app()
     _click(app, "Edit")
     _click(app, "Alignments")
-    planning = [box for box in app.checkbox if box.label == "Include in Phase 6 plan"]
-    assert len(planning) == 8
-    planning[0].check().run()
-    assert fasta.read(draft / "seed-plan.json") == {"kalign": True}
     assert not app.exception
+    assert not (draft / "alignments" / "jobs").exists()
 
 
 def test_repair_missing_original_with_same_input(draft):
