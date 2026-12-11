@@ -6,7 +6,7 @@ JAR_NAME := transept-core.jar
 CORE ?= $(firstword $(wildcard ../Transept-core/pom.xml ../transept-core/pom.xml))
 CORE_DIR := $(patsubst %/pom.xml,%,$(CORE))
 
-.PHONY: setup env jar core image image-multiarch run-image lint format test run
+.PHONY: setup env jar core image image-multiarch run-image lint format test run plan-aligners install-aligners
 
 # Creates the Conda environment (Python, Java and Maven) and puts the core jar in lib/.
 #   make setup                 builds the jar from a clone of Transept-core next to this one
@@ -16,6 +16,16 @@ setup: env jar
 
 env:
 	conda env create -n $(CONDA_ENV) -f environment.yml || conda env update -n $(CONDA_ENV) -f environment.yml
+
+# Optional Linux x86-64 aligners. Preview the pinned transaction before installing.
+ALIGNER_INSTALL = conda install -n $(CONDA_ENV) --override-channels -c conda-forge \
+  -c bioconda --strict-channel-priority --freeze-installed --file aligners-linux-64.txt
+
+plan-aligners:
+	$(ALIGNER_INSTALL) --dry-run
+
+install-aligners:
+	$(ALIGNER_INSTALL)
 
 jar:
 	@mkdir -p lib

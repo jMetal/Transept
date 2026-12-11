@@ -1,0 +1,11 @@
+# Optional external aligners for Linux x86-64.
+# Kalign's kalign3 compatibility package resolves to the separately built CLI.
+conda-forge::kalign3=3.6.0=py312he424501_1
+conda-forge::kalign=3.6.0=py312hbc31894_1
+conda-forge::mafft=7.526=h4bc722e_0
+bioconda::muscle=5.3=h9948957_3
+bioconda::clustalw=2.1=hc52dbad_13
+bioconda::foldmason=4.dd3c235=h5021889_0
+bioconda::usalign=20241201=h503566f_0
+bioconda::mtm-align=20220104=h9948957_3
+bioconda::mustang=3.2.4=h9948957_0
