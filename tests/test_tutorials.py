@@ -147,6 +147,9 @@ class TestLearningPath:
                 *([tutorials.PREPARE_STRUCTURES] if tutorials.tutorial_named(
                     tutorials.PREPARE_STRUCTURES
                 ) else []),
+                *([tutorials.GENERATE_SEEDS] if tutorials.tutorial_named(
+                    tutorials.GENERATE_SEEDS
+                ) else []),
                 tutorials.WHY_SEVERAL_OBJECTIVES,
                 tutorials.WHAT_TRANSEPT_OPTIMISES,
             ],
