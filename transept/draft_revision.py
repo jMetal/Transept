@@ -14,6 +14,7 @@ from transept import (
     dataset_builder,
     dataset_identity,
     datasets,
+    draft_seeds,
     identification_jobs,
     settings,
     structure_jobs,
@@ -128,6 +129,15 @@ def _reuse_published(snapshot: Path, previous: str, name: str, state: dict) -> N
         target = datasets.reference_file(stage, name)
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(reference, target)
+    proteins = datasets.read_topology(topology)
+    for tool in datasets.list_seed_tools(repository, previous):
+        if tool == "internal" or draft_seeds.record(snapshot, tool):
+            continue
+        seed = datasets.seed_file(repository, previous, tool)
+        if not datasets.seed_problem(seed, proteins):
+            target = datasets.seed_file(stage, name, tool)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(seed, target)
     state["generated"] = key
 
 

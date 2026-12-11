@@ -69,17 +69,7 @@ class Preparation:
 
 
 def _sequences(root: Path, manifest: dict) -> str:
-    original = content_cache.file_digest(root / "original.fasta")
-    normalized = content_cache.file_digest(root / "normalized.fasta")
-    data = "".join(f">{p['internal_id']}\n{p['sequence'].upper()}\n" for p in manifest["proteins"])
-    return (
-        COMPLETE
-        if (
-            original == manifest["sourceSha256"]
-            and normalized == topology_jobs.digest(data.encode("ascii"))
-        )
-        else REVIEW
-    )
+    return COMPLETE if fasta.sources_current(root, manifest) else REVIEW
 
 
 def _topology(root: Path, bundle: Path | None, job: dict) -> str:
@@ -178,7 +168,14 @@ def restore(root: Path) -> Preparation:
     if valid and structure_status == REVIEW and not document.get("published"):
         valid = False
         matrices = {key: OLD if value == COMPLETE else value for key, value in matrices.items()}
-    seeds = _seed_entries(root, base, manifest["name"], proteins, document["selected"])
+    seeds = _seed_entries(
+        root,
+        base,
+        manifest["name"],
+        proteins,
+        document["selected"],
+        published=bool(document.get("published")),
+    )
     published = (
         bool(document.get("published"))
         and valid
@@ -227,11 +224,20 @@ def _checked_seed(path: Path, stamp: tuple, sequences: tuple) -> str:
 
 
 def _seed_entries(
-    root: Path, base: Path | None, name: str, proteins: dict, selected: dict
+    root: Path, base: Path | None, name: str, proteins: dict, selected: dict, *, published=False
 ) -> list[tuple[str, str, Path]]:
     entries = draft_seeds.entries(root, proteins, selected)
     if base is None:
         return entries
+    if published:
+        entries = [
+            (
+                tool,
+                _published_seed_status(root, base, name, tool, status),
+                datasets.seed_file(base, name, tool),
+            )
+            for tool, status, _ in entries
+        ]
     known = {tool for tool, _, _ in entries}
     sequences = tuple((key, row["sequence"].upper()) for key, row in proteins.items())
     for tool in datasets.list_seed_tools(base, name):
@@ -241,6 +247,11 @@ def _seed_entries(
                 (tool, _checked_seed(path, content_cache.file_stamp(path), sequences), path)
             )
     return entries
+
+
+def _published_seed_status(root, base, name, tool, status) -> str:
+    digest = content_cache.file_digest(datasets.seed_file(base, name, tool))
+    return status if digest == draft_seeds.record(root, tool)["sha256"] else REVIEW
 
 
 def _matrix_state(root: Path, job: dict, valid: bool, matrices: dict) -> str:

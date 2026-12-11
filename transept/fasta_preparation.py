@@ -12,7 +12,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 from uuid import UUID, uuid4
 
-from transept import dataset_builder, datasets, settings, uniprot_import
+from transept import content_cache, dataset_builder, datasets, settings, uniprot_import
 from transept.protein_identification import Status
 
 AMINO_ACIDS = frozenset("ACDEFGHIKLMNPQRSTVWYBXZJOU")
@@ -218,4 +218,16 @@ def topology_input(root: Path, included: Iterable[str], *, manifest: dict | None
         f">{p['internal_id']}\n{p['sequence'].upper()}\n"
         for p in (manifest or read(root / "preparation.json"))["proteins"]
         if p["internal_id"] in selected
+    )
+
+
+def sources_current(root: Path, manifest: dict) -> bool:
+    """Verify that the saved original and normalized FASTA agree with the manifest."""
+    normalized = "".join(
+        f">{row['internal_id']}\n{row['sequence'].upper()}\n" for row in manifest["proteins"]
+    )
+    return (
+        content_cache.file_digest(root / "original.fasta") == manifest["sourceSha256"]
+        and content_cache.file_digest(root / "normalized.fasta")
+        == hashlib.sha256(normalized.encode("ascii")).hexdigest()
     )

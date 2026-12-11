@@ -439,7 +439,7 @@ def publish(root: Path, bundle: Path) -> None:
     with content_cache.strict_hashes():
         if not dataset_identity.revision_matches(stage, name, revision):
             raise ValueError("Structural inputs changed after core validation.")
-    draft_seeds.install(root, stage, name, proteins, document["selected"])
+        draft_seeds.install(root, stage, name, proteins, document["selected"])
     report = dataset_builder.dataset_check.check_dataset(stage, name, strict=True)
     dataset_builder.publish(
         dataset_builder.StagedDataset(name, stage, report, ()),
