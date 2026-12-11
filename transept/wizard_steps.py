@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import shutil
 from pathlib import Path
 
 import pandas as pd
@@ -10,10 +9,7 @@ import streamlit as st
 
 from transept import (
     datasets,
-    draft_revision,
-    draft_seeds,
-    internal_seeds,
-    settings,
+    seed_view,
     structure_jobs,
     structure_view,
     topology_preparation,
@@ -187,127 +183,11 @@ def seeds(data: wizard.Preparation, read_only: bool) -> None:
         key=f"wizard-seeds-panel:{data.root.name}",
     ) or "Configure aligners"
     if panel == "Execution jobs":
-        st.info(
-            "External aligner execution is planned for Phase 6. This screen does not launch "
-            "external tools. Internal seed generation remains available below Configure aligners."
-        )
-        return
-    if panel == "Alignment results":
-        _seed_results(data)
-        return
-    if panel == "Generated files":
-        _seed_files(data)
-        return
-    st.caption("Transept-core internal seeds are available for validated structural datasets.")
-    if data.matrix_root and data.status[3] == wizard.COMPLETE:
-        jar = settings.load_settings().jar
-        name = data.manifest["name"]
-        # Use the same cache location as New run for the verified input revision.
-        from transept import dataset_identity
-
-        root = dataset_identity.seed_cache_root(settings.runs_root(), jar, data.matrix_root, name)
-        count = internal_seeds.ready(root, name)
-        st.caption(
-            f"{count} internal seeds saved" if count else "Internal seeds available on demand"
-        )
-        live = internal_seeds.computing(root, name)
-        if not read_only and st.button("Prepare internal seeds", disabled=live):
-            action(internal_seeds.launch, jar, str(data.matrix_root), root, name)
-    records = {tool: (state, path) for tool, state, path in data.seeds}
-    for heading, tools in (
-        ("Sequence-based aligners", draft_seeds.SEQUENCE_TOOLS),
-        ("Structure-based aligners", draft_seeds.STRUCTURAL_TOOLS),
-    ):
-        st.subheader(heading)
-        _seed_group(data, tools, records, read_only)
-
-
-def _seed_results(data: wizard.Preparation) -> None:
-    if not data.seeds:
-        st.info("No imported seed alignments are available yet.")
-        return
-    st.dataframe(
-        pd.DataFrame(
-            [{"Aligner": tool, "Validation status": state, "File": path.name}
-             for tool, state, path in data.seeds]
-        ),
-        hide_index=True,
-    )
-
-
-def _seed_files(data: wizard.Preparation) -> None:
-    available = [(tool, path) for tool, _state, path in data.seeds if path.is_file()]
-    if not available:
-        st.info("No generated or imported alignment files are available.")
-        return
-    for tool, path in available:
-        st.download_button(
-            f"Download {NAMES.get(tool, tool)} alignment · {path.name}",
-            path.read_bytes,
-            file_name=path.name,
-            key=f"seed-file:{data.root.name}:{tool}",
-        )
-
-
-NAMES = {
-    "kalign": "Kalign",
-    "mafft": "MAFFT",
-    "muscle5": "MUSCLE5",
-    "clustalw": "ClustalW",
-    "foldmason": "FoldMason",
-    "usalign": "US-align",
-    "mtmalign": "mTM-align",
-    "mustang": "MUSTANG",
-}
-
-
-def _seed_group(data, tools, records, read_only):
-    for tool in tools:
-        with st.expander(NAMES[tool]):
-            state, path = records.get(tool, (wizard.PENDING, None))
-            if path:
-                st.caption(f"Imported alignment · {state}")
-                _download(path, "Download imported alignment", key=f"download-seed-{tool}")
-            if not read_only:
-                uploaded = st.file_uploader(
-                    "Import a precomputed alignment",
-                    type=["fa", "fasta", "aln"],
-                    key=f"seed-upload-{tool}",
-                )
-                if st.button(
-                    "Validate and save alignment", key=f"save-seed-{tool}", disabled=not uploaded
-                ):
-                    _store_seed(data, tool, uploaded.getvalue())
-            with st.expander("Advanced configuration"):
-                executable = shutil.which(tool)
-                st.caption(
-                    f"Executable found · {executable}"
-                    if executable
-                    else "Executable unavailable on PATH"
-                )
-                st.caption(
-                    "Phase 6 will detect the version, expose tool defaults and run this aligner."
-                )
-                if not read_only:
-                    _plan_tool(data.root, tool)
-
-
-def _plan_tool(root: Path, tool: str) -> None:
-    path = root / "seed-plan.json"
-    plan = fasta.read(path) if path.is_file() else {}
-    desired = st.checkbox(
-        "Include in Phase 6 plan", value=plan.get(tool, False), key=f"plan:{root.name}:{tool}"
-    )
-    if desired != plan.get(tool, False):
-        fasta.write(path, {**plan, tool: desired})
-
-
-def _store_seed(data: wizard.Preparation, tool: str, contents: bytes) -> None:
-    def store():
-        with draft_revision.editable(data.root):
-            draft_seeds.save(data.root, tool, contents, data.proteins, data.structures["selected"])
-
-    action(store)
+        seed_view.execution(data, read_only)
+    elif panel in {"Alignment results", "Generated files"}:
+        seed_view.results(data, files_only=panel == "Generated files")
+    else:
+        seed_view.configure(data, read_only)
 
 
 def review(data: wizard.Preparation, read_only: bool, panel: str = "Validation") -> None:

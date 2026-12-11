@@ -23,6 +23,8 @@ WHAT_TRANSEPT_OPTIMISES = "what-transept-optimises"
 CHOOSE_AN_ALGORITHM = "choose-an-algorithm"
 GAPS_INSIDE_HELICES = "gaps-inside-helices"
 WHICH_SEEDS = "which-seed-alignments"
+GENERATE_SEEDS = "generating-seed-alignments"
+
 # The levels of the tutorials, as the table at the top of each one gives it ("| **Level** | ... |");
 # a tutorial without it is Basic. Learn groups them by level.
 LEVELS = ("Basic", "Intermediate", "Advanced")
@@ -34,6 +36,7 @@ SUMMARIES = {
     "the result, with eight aquaporins.",
     IMPORT_FASTA: "Save a FASTA preparation and optionally verify protein identities.",
     PREPARE_STRUCTURES: "Find or import structures, verify correspondence, and publish a dataset.",
+    GENERATE_SEEDS: "Generate, compare, and publish external seeds from custom protein datasets.",
     PREDICT_TOPOLOGY: "Predict or upload topology, review helices, and save a three-line file.",
     "is-my-alignment-reliable": "Read the tracks of support, AlphaFold confidence and "
     "conservation, and check receptors against GPCRdb.",
@@ -58,6 +61,7 @@ READING_ORDER = (
     IMPORT_FASTA,
     PREDICT_TOPOLOGY,
     PREPARE_STRUCTURES,
+    GENERATE_SEEDS,
     WHY_SEVERAL_OBJECTIVES,
     WHAT_TRANSEPT_OPTIMISES,
     RELIABILITY,
