@@ -126,6 +126,14 @@ for verification, secure persistence, troubleshooting and offline alternatives. 
 prediction modes do not need the SDK or a token. Docker users must configure the SDK and token
 inside their container; these host Conda commands do not modify the Docker image.
 
+### Optional aligners
+
+On Linux x86-64, run `make plan-aligners` to preview the pinned Conda transaction, then
+`make install-aligners` to install the optional external aligners in the existing `transept`
+environment. In **Add your own dataset**, open **Alignments** to generate, validate and
+compare seed alignments. See [Generating seed alignments automatically](docs/tutorials/generating-seed-alignments.md)
+for the workflow and the optional Docker setup.
+
 ### Your first run
 
 1. **Home** should say _Ready_, with the Java version and _1 dataset in 1 repository_ (the

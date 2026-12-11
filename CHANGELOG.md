@@ -6,6 +6,10 @@ All notable changes to Transept are recorded here. The format follows
 
 ## [Unreleased]
 
+- Generate external seeds in the custom dataset wizard with Kalign, MAFFT, MUSCLE5,
+  ClustalW, FoldMason, US-align, mTM-align and MUSTANG. Compare validated alignments,
+  preserve variants with provenance, and publish compatible seeds for New run.
+
 - Add a custom dataset wizard with six independent screens, persistent artifact inspection,
   imported seed validation and editable revisions of published datasets.
 - Standardize the custom dataset wizard with a shared dataset header, validated-state progress,

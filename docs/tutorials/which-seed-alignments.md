@@ -12,8 +12,9 @@ places:
 
 - the **internal** seeds: up to 10 alignments that Transept computes itself. Nothing else is needed,
   but they all come from one sequence aligner with different gap penalties;
-- the alignments of **other tools** (MAFFT, MUSCLE, Kalign, FoldMason...), which you compute before and
-  give to Transept.
+- the alignments of **other tools**, such as MAFFT, MUSCLE5, Kalign or FoldMason.
+  For a custom dataset, [generate them in the wizard](generating-seed-alignments.md)
+  or import existing FASTA alignments.
 
 Does it matter which ones you use? This tutorial shows what happened in the cases we have studied. They
 are 15 datasets of one family of proteins, the G protein-coupled receptors: take them as a reference to

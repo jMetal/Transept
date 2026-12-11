@@ -23,6 +23,10 @@ whenever possible to simplify identification and model retrieval. Custom identif
 For sequence-first topology prediction, see [the DeepTMHMM tutorial](predicting-transmembrane-topology.md)
 for the optional BioLib installation, token setup and offline alternatives.
 
+For sequence-first preparation, the **Alignments** step of **Add your own dataset**
+can [generate external seed alignments automatically](generating-seed-alignments.md) before
+you review and publish the dataset.
+
 ## Step 1: get the proteins
 
 1. Start Transept with `make run` and open **Add dataset**, in the **Explore** section.

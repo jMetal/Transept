@@ -10,7 +10,7 @@ The catalogue continues to list published datasets.
 | Transmembrane topology | Saved topology bundle, exact cohort input checksum and validated file checksum |
 | Protein structures | Selected candidates, original coordinate files, model and chain, residue mapping, and accession provenance |
 | Distance matrices | Core-validated normalized structures, matrices and index files, each matched against the recorded core input revision |
-| Seed alignments | Imported alignments with file and dependency checksums, and internal seeds |
+| Seed alignments | Generated or imported external alignments, execution provenance, and internal seeds |
 | Review and publication | Current preparation states, provenance exports and publication through the existing dataset builder |
 
 ## Storage and resuming
@@ -66,7 +66,8 @@ validated against the selected original sequences. Internal seeds are available
 through the existing Transept-core workflow. Structure-based imports also record
 the selected structural candidates as a dependency.
 
-Each external tool has an independent planning selection and a collapsed
-configuration section. The section reports whether the executable is on the
-current PATH. Version detection, parameter controls, installation, and automated
-external execution are planned for Phase 6.
+Each external tool has a persistent selection, detected version, and a collapsed
+advanced configuration section. Generate compatible alignments in detached jobs,
+inspect the original outputs, and choose the active validated variant for publication.
+See the [external aligner reference](seed-aligners.md) and the
+[automatic generation tutorial](../tutorials/generating-seed-alignments.md).
