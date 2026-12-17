@@ -354,10 +354,12 @@ def _verify_core_mappings(engine: dict, evidence: dict) -> None:
     reports = {item["protein"]: item for item in engine["structures"]}
     for key, expected in evidence.items():
         result = reports[key]
+        coverage = structure_mapping.structural_coverage(result)
         if (
             result["status"] != "NUMBERED"
             or result["identity"] != 1
-            or abs(result["structuralCoverage"] - expected["coverage"]) > 1e-8
+            or coverage is None
+            or abs(coverage - expected["coverage"]) > 1e-8
             or abs(result["tmStructuralCoverage"] - expected["tmCoverage"]) > 1e-8
         ):
             raise ValueError(f"Java did not verify the normalized residue mapping of {key}.")

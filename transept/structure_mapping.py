@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import logging
 import math
 import re
 
@@ -13,6 +14,18 @@ from Bio.PDB.MMCIF2Dict import MMCIF2Dict
 STANDARD = {**protein_letters_3to1, "SEC": "U", "PYL": "O"}
 CANONICAL = {letter: name for name, letter in STANDARD.items()}
 MODIFIED = {**protein_letters_3to1_extended, **STANDARD}
+
+
+def structural_coverage(item: dict) -> float | None:
+    """Read per-protein mapping coverage, including the historical JSON alias."""
+    if "coverage" not in item:
+        return item.get("structuralCoverage")
+    if "structuralCoverage" in item and item["coverage"] != item["structuralCoverage"]:
+        logging.getLogger(__name__).warning(
+            "Conflicting coverage and structuralCoverage for %s. Using coverage.",
+            item.get("protein", "unknown protein"),
+        )
+    return item["coverage"]
 
 
 def exact_positions(sequence: str, observed: str) -> list[int]:
