@@ -75,3 +75,26 @@ def test_seed_screen_inspects_and_downloads_existing_alignment(draft, monkeypatc
     _click(app, "Review")
     assert any("Step 6. Review and publication" in item.value for item in app.markdown)
     assert not app.exception
+
+
+def test_platform_without_installer_keeps_available_tools(draft, monkeypatch):
+    from transept import platform_support
+
+    message = "macOS · arm64. Automatic installation is unavailable for this platform."
+    monkeypatch.setattr(platform_support, "platform_notice", lambda: message)
+    installations = {
+        key: seed_aligners.Installation("Not installed") for key in seed_aligners.TOOLS
+    }
+    installations["mafft"] = seed_aligners.Installation("Available", "/mock/mafft", "7.526")
+    installations["kalign"] = seed_aligners.Installation("Incompatible architecture")
+    monkeypatch.setattr(seed_aligners, "discover", lambda: installations)
+    monkeypatch.setattr(seed_jobs, "start", lambda *_: pytest.fail("Unexpected submission"))
+    app = _app()
+    _click(app, "Edit")
+    _click(app, "Alignments")
+    assert not app.exception
+    assert any(c.value == message for c in app.caption)
+    assert any("Incompatible architecture" in c.value for c in app.caption)
+    tools = {box.label: box for box in app.checkbox}
+    assert tools["Kalign"].disabled
+    assert not tools["MAFFT"].disabled

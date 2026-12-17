@@ -81,8 +81,8 @@ def test_discovery_validates_output_and_caches_probe(tmp_path, monkeypatch):
     ("banner", "code", "status"),
     [
         ("MUSCLE v3.8.31", 0, "Unsupported version"),
-        ("Unknown executable", 0, "Execution error"),
-        ("muscle 5.3.linux64", 99, "Execution error"),
+        ("Unknown executable", 0, "Compatibility unknown"),
+        ("muscle 5.3.linux64", 99, "Compatibility unknown"),
     ],
 )
 def test_discovery_rejects_unsupported_executables(tmp_path, monkeypatch, banner, code, status):
@@ -100,7 +100,7 @@ def test_missing_and_broken_probes(tmp_path, monkeypatch):
     assert seed_aligners._discover("mafft", "", str(tmp_path)).status == "Not installed"
     binary = tmp_path / "noexec"
     binary.touch()
-    assert seed_aligners._discover("mafft", str(binary), "").status == "Invalid executable path"
+    assert seed_aligners._discover("mafft", str(binary), "").status == "Not executable"
     binary.chmod(0o755)
     seed_aligners.refresh()
 
@@ -108,7 +108,7 @@ def test_missing_and_broken_probes(tmp_path, monkeypatch):
         raise TimeoutExpired(args, 1)
 
     monkeypatch.setattr(seed_aligners.subprocess, "run", timeout)
-    assert seed_aligners._discover("mafft", str(binary), "").status == "Execution error"
+    assert seed_aligners._discover("mafft", str(binary), "").status == "Compatibility unknown"
 
 
 @pytest.mark.parametrize(
@@ -385,3 +385,55 @@ def test_changed_cohort_marks_queued_output_outdated(seed_draft, tmp_path, monke
     seed_jobs.execute(seed_draft, work)
     assert fasta.read(work / "job.json")["status"] == "Outdated"
     assert not draft_seeds.record(seed_draft, "mafft")
+
+
+@pytest.mark.parametrize(
+    "machine,status", [("arm64", "Incompatible architecture"), ("x86_64", "Not executable")]
+)
+def test_failed_elf_probe_distinguishes_architecture(tmp_path, monkeypatch, machine, status):
+    import errno
+
+    binary = tmp_path / "muscle"
+    binary.write_bytes(b"\x7fELF\x02\x01" + bytes(12) + b"\x3e\x00")
+    binary.chmod(0o755)
+    monkeypatch.setattr(seed_aligners.platform, "machine", lambda: machine)
+
+    def incompatible(*args, **kwargs):
+        raise OSError(errno.ENOEXEC, "Cannot execute")
+
+    monkeypatch.setattr(seed_aligners.subprocess, "run", incompatible)
+    assert seed_aligners._discover("muscle5", "", str(tmp_path)).status == status
+
+
+def test_discovery_uses_local_overrides_independently_of_recipe(tmp_path, monkeypatch):
+    for tool in TOOLS:
+        monkeypatch.delenv(f"TRANSEPT_ALIGNER_{tool.upper()}", raising=False)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    monkeypatch.setattr(seed_aligners.platform, "machine", lambda: "arm64")
+    local = tmp_path / "my-muscle"
+    local.touch(mode=0o755)
+    monkeypatch.setenv("TRANSEPT_ALIGNER_MUSCLE5", str(local))
+    (tmp_path / "mafft").touch(mode=0o644)
+    calls = []
+
+    def probe(argv, **kwargs):
+        calls.append(argv)
+        return CompletedProcess(argv, 0, "muscle 5.3")
+
+    monkeypatch.setattr(seed_aligners.subprocess, "run", probe)
+    found = seed_aligners.discover()
+    assert found["muscle5"].status == "Available"
+    assert found["mafft"].status == "Not executable"
+    assert found["kalign"].status == "Not installed"
+    local.write_bytes(b"new build")
+    seed_aligners.discover()
+    assert len(calls) == 2
+
+
+def test_local_tools_do_not_inherit_hosted_service_credentials(monkeypatch):
+    monkeypatch.setenv("BIOLIB_TOKEN", "mock")
+    monkeypatch.setenv("TRANSEPT_IDENTIFICATION_EMAIL", "test@example.org")
+    env = seed_aligners.local_environment()
+    assert "BIOLIB_TOKEN" not in env
+    assert "TRANSEPT_IDENTIFICATION_EMAIL" not in env
+    assert "PATH" in env
