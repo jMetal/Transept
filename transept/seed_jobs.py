@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import fcntl
 import json
 import os
 import shutil
@@ -23,6 +22,7 @@ from transept import (
     draft_revision,
     draft_seeds,
     identification_jobs,
+    platform_support,
     seed_aligners,
     seed_inputs,
     settings,
@@ -35,7 +35,7 @@ from transept import fasta_preparation as fasta
 _ACTIVATION_LOCK = Lock()
 
 ACTIVE = {"Queued", "Running", "Validating"}
-CPU_LIMIT = len(os.sched_getaffinity(0))
+CPU_LIMIT = platform_support.cpu_limit()
 MEMORY_LIMIT_TOOL = shutil.which("prlimit")
 
 
@@ -96,6 +96,7 @@ def start(
     *,
     force=False,
 ) -> int:
+    platform_support.require_workers()
     if not choices or not 1 <= parallel <= budget <= CPU_LIMIT or not 1 <= timeout <= 86400:
         raise ValueError("Select aligners and valid execution limits.")
     if not 0 <= memory_mib <= 1048576 or (memory_mib and not MEMORY_LIMIT_TOOL):
@@ -161,7 +162,7 @@ def _launch(root: Path, planned: list[dict], parallel: int) -> None:
     batch = _jobs(root) / str(uuid4())
     batch.mkdir(parents=True)
     with (batch / "worker.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        platform_support.lock_file(lock)
         for job in planned:
             work = batch / job["id"]
             work.mkdir()
@@ -216,7 +217,7 @@ def retry(root: Path, work: Path, *limits) -> int:
 
 def _run(work: Path, job: dict) -> int:
     env = {
-        **os.environ,
+        **seed_aligners.local_environment(),
         "OMP_NUM_THREADS": str(job["threads"]),
         "OMP_THREAD_LIMIT": str(job["threads"]),
     }
@@ -245,7 +246,10 @@ def _run(work: Path, job: dict) -> int:
                 time.sleep(0.1)
         except (InterruptedError, TimeoutError):
             try:
-                os.killpg(child.pid, signal.SIGKILL)
+                if hasattr(os, "killpg"):
+                    os.killpg(child.pid, signal.SIGKILL)
+                else:
+                    child.kill()
             except ProcessLookupError:
                 pass
             job["exitStatus"] = child.wait()
@@ -370,7 +374,7 @@ def _batch(root: Path, batch: Path, parallel: int) -> None:
     home = settings.staging_root()
     home.mkdir(parents=True, exist_ok=True)
     with (home / "external-aligners.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        platform_support.lock_file(lock)
         with ThreadPoolExecutor(max_workers=parallel) as workers:
             list(
                 workers.map(

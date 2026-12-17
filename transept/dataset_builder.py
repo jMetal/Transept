@@ -6,13 +6,19 @@ dataset; only then are they moved to the repository, so a repository never holds
 
 from __future__ import annotations
 
-import fcntl
 import re
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
-from transept import dataset_check, dataset_identity, datasets, distances, internal_seeds
+from transept import (
+    dataset_check,
+    dataset_identity,
+    datasets,
+    distances,
+    internal_seeds,
+    platform_support,
+)
 
 DATASET_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 UNSAFE_IN_TOOL_NAME = re.compile(r"[^A-Za-z0-9._-]+")
@@ -244,7 +250,7 @@ def publish(
         raise DatasetBuildError(f"{staged.name} cannot be used: see its checklist.")
     repository.mkdir(parents=True, exist_ok=True)
     with (repository / ".publication.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        platform_support.lock_file(lock)
         _publish_files(staged, repository, dataset_id, provenance)
 
 

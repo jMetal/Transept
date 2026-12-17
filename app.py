@@ -7,7 +7,7 @@ theme (.streamlit/config.toml) takes the colours of the logo.
 
 import streamlit as st
 
-from transept import ui
+from transept import platform_support, ui
 from transept.branding import MARK, WORDMARK
 from transept.sections import SECTIONS, Section
 
@@ -34,4 +34,6 @@ navigation = st.navigation(
     },
     position="top",
 )
+if not platform_support.workers_supported():
+    st.warning(platform_support.WORKER_NOTICE)
 navigation.run()

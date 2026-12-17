@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import fcntl
 import hashlib
 import json
 import os
@@ -16,6 +15,8 @@ from functools import lru_cache
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Lock
+
+from transept import platform_support
 
 FileStamp = tuple[int, int, int, int, int]
 STRICT = ContextVar("strict_content_hashes", default=False)
@@ -165,7 +166,7 @@ def _compute_report(report, command, timeout, inputs_unchanged) -> bool:
     try:
         report.parent.mkdir(parents=True, exist_ok=True)
         with report.with_suffix(".lock").open("a") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
+            platform_support.lock_file(lock)
             if report.is_file():
                 return True
             return _publish(report, command, timeout, inputs_unchanged)

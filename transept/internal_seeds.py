@@ -10,7 +10,7 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
-from transept import runner, settings
+from transept import platform_support, runner, settings
 
 NAME = "internal"
 DIRECTORY = "internal_seeds"
@@ -82,6 +82,7 @@ def command(jar: str, data_root: str, runs_root: Path, dataset: str) -> list[str
 
 def launch(jar: str, data_root: str, runs_root: Path, dataset: str) -> None:
     """Starts computing the internal seeds of a dataset in the background."""
+    platform_support.require_workers()
     root = runs_root / DIRECTORY
     root.mkdir(parents=True, exist_ok=True)
     with (root / f"{dataset}{LOG_SUFFIX}").open("w", encoding="utf-8") as log:
