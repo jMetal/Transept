@@ -30,7 +30,9 @@ def _action(function, *args, **kwargs):
         st.rerun()
 
 
-def _acquire(root: Path, mode: str, proteins: dict, document: dict) -> None:
+def _acquire(
+    root: Path, mode: str, proteins: dict, document: dict, targets: list[str] | None = None
+) -> None:
     if mode == EXPORT:
         st.markdown(
             "Use [ColabFold](https://github.com/sokrypton/ColabFold) or "
@@ -39,17 +41,18 @@ def _acquire(root: Path, mode: str, proteins: dict, document: dict) -> None:
         )
         return
     if mode == UPLOAD:
-        _upload(root, proteins)
+        _upload(root, proteins if targets is None else {key: proteins[key] for key in targets})
         return
-    scope = st.radio("Proteins to acquire", ["Missing only", "All", "Choose proteins"])
-    missing = [key for key in proteins if key not in document["selected"]]
-    targets = (
-        st.multiselect("Target proteins", list(proteins))
-        if scope == "Choose proteins"
-        else list(proteins)
-        if scope == "All"
-        else missing
-    )
+    if targets is None:
+        scope = st.radio("Proteins to acquire", ["Missing only", "All", "Choose proteins"])
+        missing = [key for key in proteins if key not in document["selected"]]
+        targets = (
+            st.multiselect("Target proteins", list(proteins))
+            if scope == "Choose proteins"
+            else list(proteins)
+            if scope == "All"
+            else missing
+        )
     if mode == RCSB:
         _rcsb_controls(root, targets)
         return
@@ -126,6 +129,219 @@ def _upload(root: Path, proteins: dict) -> None:
         )
 
 
+
+def _acquisition_targets(root: Path, proteins: dict, document: dict) -> list[str]:
+    """Display targets and their structural status in the left column."""
+    st.markdown("**1. Select proteins**")
+    st.caption("Select one protein or several for a batch request.")
+    select_all, missing_only = st.columns(2)
+    if select_all.button("Select all", key=f"{root.name}:structure-all"):
+        for key in proteins:
+            st.session_state[f"structure-target:{root.name}:{key}"] = True
+        st.rerun()
+    if missing_only.button("Missing only", key=f"{root.name}:structure-missing"):
+        for key in proteins:
+            st.session_state[f"structure-target:{root.name}:{key}"] = (
+                key not in document["selected"]
+            )
+        st.rerun()
+    targets = []
+    for key, protein in proteins.items():
+        accepted = key in document["selected"]
+        candidate = bool(document["candidates"].get(key))
+        status = "Accepted" if accepted else "Review required" if candidate else "Missing"
+        checked = st.checkbox(
+            f"{key} · {len(protein['sequence'])} aa · {status}",
+            value=not accepted,
+            key=f"structure-target:{root.name}:{key}",
+        )
+        if checked:
+            targets.append(key)
+    st.caption(f"{len(targets)} selected for acquisition")
+    return targets
+
+
+def _acquisition_source(
+    root: Path,
+    proteins: dict,
+    identity: dict,
+    document: dict,
+    targets: list[str],
+    live: bool,
+    published: bool,
+) -> None:
+    """Show relevant options for the selected structure provider."""
+    st.markdown("**2. Choose structure source**")
+    mode = st.radio(
+        "Source",
+        [ALPHAFOLD, RCSB, UPLOAD, EXPORT],
+        key=f"{root.name}:structure-source",
+    )
+    if mode in {ALPHAFOLD, RCSB}:
+        st.caption("Existing accepted structures will not be replaced automatically.")
+    if mode == ALPHAFOLD:
+        from transept.protein_identification import Status
+
+        verified = [
+            key for key in targets
+            if identity.get(key, {}).get("status")
+            in {Status.EXACT_MATCH, Status.ISOFORM_MATCH}
+            and identity[key].get("sequenceSha256") == proteins[key]["sha256"]
+        ]
+        st.caption(f"{len(verified)} of {len(targets)} have verified UniProt accessions.")
+        if len(verified) != len(targets):
+            st.warning("AlphaFold DB requires verified UniProt accessions for each target.")
+    if live:
+        st.info("A structure job is running. Review its progress below.")
+    elif published:
+        st.info("This dataset is published. Create a new revision to acquire structures.")
+    else:
+        _acquire(root, mode, proteins, document, targets=targets)
+
+
+def _acquisition_workspace(
+    root: Path,
+    proteins: dict,
+    identity: dict,
+    document: dict,
+    live: bool,
+    published: bool,
+) -> None:
+    """Arrange protein targeting and provider settings in two columns."""
+    st.subheader("Structure acquisition")
+    left, right = st.columns([1, 1.15], gap="large")
+    with left:
+        targets = _acquisition_targets(root, proteins, document)
+    with right:
+        _acquisition_source(root, proteins, identity, document, targets, live, published)
+
+
+
+
+def _accepted_detail(
+    root: Path, bundle: Path, key: str, selected: dict, sequence: str
+) -> None:
+    """Load complete residue mapping for the accepted candidate."""
+    mapping_path = (
+        workspace.folder(root) / "candidates"
+        / selected["candidate"] / "mapping.json"
+    )
+    if not mapping_path.is_file():
+        st.warning("Residue mapping file is missing. Revalidate this structure.")
+        return
+    try:
+        mapping = preparation.read(mapping_path)
+        chain = mapping["choices"][selected["chain"]]
+        residues = chain["residues"]
+    except (OSError, ValueError, KeyError, IndexError, TypeError):
+        st.warning("The saved residue mapping is incomplete or unreadable.")
+        return
+    if not residues:
+        st.warning("This accepted chain has no mapped residue coordinates.")
+        return
+    _detail(bundle, key, chain, sequence)
+
+
+@st.dialog("Protein structure", width="large")
+def _structure_modal(
+    root: Path,
+    bundle: Path,
+    proteins: dict,
+    identity: dict,
+    document: dict,
+    live: bool,
+    key: str,
+) -> None:
+    """Open one structure or its source choices without altering scientific data."""
+    protein = proteins[key]
+    st.markdown(f"### {key}")
+    st.caption(f"{len(protein['sequence'])} amino acids")
+    selected = document["selected"].get(key)
+    candidates = document["candidates"].get(key, {})
+    if not selected and not candidates:
+        st.info("This protein does not have a downloaded structural candidate.")
+        _acquisition_source(
+            root, proteins, identity, document, [key], live, bool(document.get("published"))
+        )
+        return
+    if selected:
+        candidate = candidates.get(selected["candidate"])
+        choices = candidate.get("choices", []) if candidate else []
+        index = selected["chain"]
+        if not candidate or not 0 <= index < len(choices):
+            st.warning("The accepted model or chain is no longer available.")
+            return
+        chain = choices[index]
+        origin = candidate.get("origin", {})
+        st.success("Accepted structural model")
+        st.dataframe(
+            pd.DataFrame([{
+                "Source": origin.get("source"),
+                "Structure": origin.get("id") or origin.get("filename"),
+                "Method": ", ".join(origin.get("method", [])),
+                "Resolution": origin.get("resolution"),
+                "Model": chain.get("model"),
+                "Chain": chain.get("chain"),
+                "Identity": chain.get("identity"),
+                "Coverage": chain.get("coverage"),
+                "TM coverage": chain.get("tmCoverage"),
+                "Mean pLDDT": (chain.get("confidence") or {}).get("mean"),
+            }]),
+            hide_index=True,
+            use_container_width=True,
+        )
+        _accepted_detail(root, bundle, key, selected, protein["sequence"])
+        if not live and not document.get("published"):
+            if st.button("Remove accepted structure", key=f"{root.name}:modal-remove"):
+                _select(root, bundle, key, selected["candidate"], None)
+        if len(candidates) > 1 and not document.get("published"):
+            with st.expander("Alternative downloaded candidates"):
+                _review(root, bundle, document, live, key, protein["sequence"])
+        return
+    st.warning("A model and chain must be reviewed before accepting the structure.")
+    if not document.get("published"):
+        _review(root, bundle, document, live, key, protein["sequence"])
+    else:
+        st.info("Create an editable revision to change structural choices.")
+
+
+def _structure_table(
+    root: Path,
+    bundle: Path,
+    proteins: dict,
+    identity: dict,
+    document: dict,
+    live: bool,
+) -> None:
+    """Full-width cohort table; selecting one row opens a detail dialog."""
+    st.subheader("Protein structures")
+    st.caption(
+        "Select a protein row to inspect its 3D structure, review candidates, "
+        "or choose a source for a missing structure."
+    )
+    rows = list(_rows(proteins, document, identity))
+    states = [
+        "Accepted" if key in document["selected"]
+        else "Downloaded · Review required" if document["candidates"].get(key)
+        else "Missing"
+        for key in proteins
+    ]
+    frame = pd.DataFrame(rows)
+    frame.insert(1, "Acquisition status", states)
+    chosen = st.dataframe(
+        frame,
+        hide_index=True,
+        use_container_width=True,
+        height=min(620, max(210, 38 * (len(rows) + 1))),
+        on_select="rerun",
+        selection_mode="single-row",
+        key=f"{root.name}:structure-table",
+    ).selection.rows
+    if chosen:
+        _structure_modal(
+            root, bundle, proteins, identity, document, live, list(proteins)[chosen[0]]
+        )
+
 def _progress(root: Path, job: dict, live: bool) -> None:
     if not job:
         return
@@ -189,7 +405,9 @@ def _review(root: Path, bundle: Path, document: dict, live: bool, key: str, sequ
         )
     )
     selected = document["selected"].get(key)
-    if selected and st.button("Remove accepted structure", disabled=live):
+    if selected and st.button(
+        "Remove accepted structure", disabled=live, key=f"{root.name}:remove-from-review"
+    ):
         _select(root, bundle, key, selected["candidate"], None)
     if not ranked:
         return
@@ -257,10 +475,6 @@ def _select(root, bundle, key, candidate, index):
 
 def _detail(bundle: Path, key: str, chain: dict, sequence: str) -> None:
     protein = preparation.read(bundle / "metadata.json")["proteins"][key]
-    st.code(sequence.upper(), wrap_lines=True)
-    st.code(protein["validatedTopology"], wrap_lines=True)
-    st.dataframe(pd.DataFrame(chain["helices"]))
-    st.dataframe(pd.DataFrame(chain["residues"]))
     rows = chain["residues"]
     coordinates = {row["position"]: np.array(row["xyz"]) for row in rows}
     columns = {i: row["position"] for i, row in enumerate(rows)}
@@ -269,6 +483,11 @@ def _detail(bundle: Path, key: str, chain: dict, sequence: str) -> None:
     st.plotly_chart(
         structure_chart.figure([PlacedStructure(model, np.eye(3), np.zeros(3), 0, 0.0)], None, True)
     )
+    with st.expander("Residue mapping and topology details"):
+        st.code(sequence.upper(), wrap_lines=True)
+        st.code(protein["validatedTopology"], wrap_lines=True)
+        st.dataframe(pd.DataFrame(chain["helices"]), hide_index=True)
+        st.dataframe(pd.DataFrame(chain["residues"]), hide_index=True)
 
 
 def _outputs(root, bundle, document, proteins, name, live):
@@ -344,31 +563,32 @@ def render(
     )
     if len(document["selected"]) < len(proteins):
         st.warning("Structural coverage is partial. lDDT describes comparable mapped residues.")
-    mode = (
-        mode_override
-        if mode_override is not None
-        else st.radio(
+    if acquisition_only:
+        _structure_table(root, bundle, proteins, identity, document, live)
+    else:
+        mode = mode_override or st.radio(
             "Structural acquisition",
             [ALPHAFOLD, UPLOAD, RCSB, EXPORT],
             key=f"{root.name}:structural-mode",
         )
-        if show_acquisition
-        else None
-    )
-    if show_acquisition and not live and not document.get("published"):
-        _acquire(root, mode, proteins, document)
+        if show_acquisition and not live and not document.get("published"):
+            _acquire(root, mode, proteins, document)
     _progress(root, job, live)
     st.download_button(
         "Download sequences for external structure prediction",
         workspace.missing_fasta(proteins, document["selected"]),
         "missing_structures.fasta",
     )
-    rows = list(_rows(proteins, document, identity))
-    categories = ["All", *sorted({row["Status"] for row in rows})]
-    category = st.selectbox("Filter structural status", categories)
-    st.dataframe(pd.DataFrame([row for row in rows if category in ("All", row["Status"])]))
-    key = st.selectbox("Review structural candidates for", ["", *proteins])
-    if key and not document.get("published"):
-        _review(root, bundle, document, live, key, proteins[key]["sequence"])
     if not acquisition_only:
+        rows = list(_rows(proteins, document, identity))
+        categories = ["All", *sorted({row["Status"] for row in rows})]
+        category = st.selectbox("Filter structural status", categories)
+        st.dataframe(
+            pd.DataFrame([row for row in rows if category in ("All", row["Status"])]),
+            hide_index=True,
+        )
+    if not acquisition_only:
+        key = st.selectbox("Review structural candidates for", ["", *proteins])
+        if key and not document.get("published"):
+            _review(root, bundle, document, live, key, proteins[key]["sequence"])
         _outputs(root, bundle, document, proteins, manifest["name"], live)

@@ -253,17 +253,23 @@ def test_each_wizard_step_uses_its_own_conditional_secondary_navigation(draft, m
     monkeypatch.setattr(topology_jobs, "start", forbidden)
     app = _app()
     _click(app, "Edit")
+    # Structures and Distances now use full-width tables and dialogs instead of
+    # their former segmented controls. Navigation must remain side-effect free.
     steps = (
         ("Sequences", "Sequence preparation"),
         ("Topology", "Topology sections"),
-        ("Structures", "Structural preparation"),
-        ("Distances", "Distance matrix sections"),
+        ("Structures", None),
+        ("Distances", None),
         ("Alignments", "Seed alignment sections"),
         ("Review", "Review sections"),
     )
+    old_panels = {"Structural preparation", "Distance matrix sections"}
     for step, panel in steps:
         _click(app, step)
-        assert any(group.label == panel for group in app.button_group)
+        if panel is not None:
+            assert any(group.label == panel for group in app.button_group)
+        else:
+            assert not any(group.label in old_panels for group in app.button_group)
         assert not app.exception
 
 

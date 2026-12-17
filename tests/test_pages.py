@@ -1245,29 +1245,44 @@ class TestAddDataset:
     def test_structure_preparation_requires_explicit_sequence_authorization(
         self, configured, monkeypatch
     ):
-        from transept import fasta_preparation, structure_jobs, topology_preparation
+        from transept import (
+            fasta_preparation,
+            structure_jobs,
+            structure_view,
+            topology_preparation,
+        )
+
         root = fasta_preparation.create("cohort", "input.fa", b">a\nACD\n>b\nACA\n", False)
         topology_preparation.import_file(root, b">a | TM\nACD\nIMO\n>b | TM\nACA\nIMO\n")
         topology_preparation.save(root)
         calls = []
         monkeypatch.setattr(structure_jobs, "start", lambda *args: calls.append(args))
+
+        # Streamlit's AppTest cannot click st.dataframe rows. Render the same
+        # acquisition-source component used inside the protein modal, so this
+        # test still verifies explicit RCSB consent and launch arguments.
+        def render_source(root, bundle, proteins, identity, document, live):
+            structure_view._acquisition_source(
+                root, proteins, identity, document, list(proteins),
+                live, bool(document.get("published")),
+            )
+
+        monkeypatch.setattr(structure_view, "_structure_table", render_source)
         app = self._open_wizard(root.name, 2)
-        structural_tabs = next(
-            group for group in app.button_group if group.label == "Structural preparation"
-        )
-        structural_tabs.set_value("RCSB PDB").run()
+        source = next(radio for radio in app.radio if radio.label == "Source")
+        source.set_value(structure_view.RCSB).run()
         search = "Search experimental structures"
         assert next(b for b in app.button if b.label == search).disabled
         assert not calls
-        next(box for box in app.checkbox if box.label == "Authorize sending sequences to RCSB PDB"
-             ).check().run()
+        next(
+            box for box in app.checkbox
+            if box.label == "Authorize sending sequences to RCSB PDB"
+        ).check().run()
         next(b for b in app.button if b.label == search).click().run()
         assert calls[0][1:3] == ("rcsb", ["a", "b"])
         assert calls[0][3]["authorized"]
-        structural_tabs = next(
-            group for group in app.button_group if group.label == "Structural preparation"
-        )
-        structural_tabs.set_value("Upload structures").run()
+        source = next(radio for radio in app.radio if radio.label == "Source")
+        source.set_value(structure_view.UPLOAD).run()
         assert not app.exception
         assert len(calls) == 1
 

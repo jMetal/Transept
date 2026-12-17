@@ -326,12 +326,7 @@ def _render_step(parent: Path, root: Path, data: wizard_state.Preparation, read_
     elif step == 2:
         _structures(data, read_only)
     elif step == 3:
-        panel = st.segmented_control(
-            "Distance matrix sections",
-            ["Matrix generation", "Matrix review", "Generated files"],
-            key=f"wizard-matrices-panel:{root.name}",
-        ) or "Matrix generation"
-        screens.matrices(data, read_only, panel)
+        screens.matrices(data, read_only)
     elif step == 4:
         screens.seeds(data, read_only)
     else:
@@ -378,25 +373,9 @@ def _view_revision(parent: Path, current: Path) -> Path:
 
 
 def _structures(data: wizard_state.Preparation, read_only: bool) -> None:
-    panel = st.segmented_control(
-        "Structural preparation",
-        ["Structural review", "Generated files"]
-        if read_only
-        else [
-            "AlphaFold DB",
-            "RCSB PDB",
-            "Upload structures",
-            "Structural review",
-            "Generated files",
-        ],
-        key=f"wizard-structures-panel:{data.root.name}",
-    )
-    panel = panel or ("Structural review" if read_only else "AlphaFold DB")
+    """Show a unified table with per-protein modal instead of legacy tabs."""
     if not data.bundle:
         st.info("Save a validated topology to prepare structures.")
-        return
-    if panel == "Generated files":
-        screens.structure_files(data)
         return
     if read_only:
         st.dataframe(
@@ -404,14 +383,10 @@ def _structures(data: wizard_state.Preparation, read_only: bool) -> None:
                 list(structure_view._rows(data.proteins, data.structures, data.identification))
             ),
             hide_index=True,
+            use_container_width=True,
         )
     else:
         screens.revalidate_structures(data)
-        modes = {
-            "AlphaFold DB": structure_view.ALPHAFOLD,
-            "RCSB PDB": structure_view.RCSB,
-            "Upload structures": structure_view.UPLOAD,
-        }
         structure_view.render(
             data.root,
             data.bundle,
@@ -419,13 +394,28 @@ def _structures(data: wizard_state.Preparation, read_only: bool) -> None:
             data.proteins,
             data.identification,
             acquisition_only=True,
-            mode_override=modes.get(panel),
-            show_acquisition=panel in modes,
+            show_acquisition=True,
         )
     screens.structure_files(data)
 
 
 def render() -> None:
+    # Widen this wizard only; the rest of Transept is unaffected.
+    st.markdown(
+        """
+        <style>
+        @media (min-width: 900px) {
+            div[data-testid="stMainBlockContainer"] {
+                width: 96%;
+                max-width: 1800px;
+                padding-left: 1rem;
+                padding-right: 1rem;
+            }
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
     selected = st.session_state.get(OPEN)
     wizard_layout.page_header(show_back=bool(selected))
     if not selected:
