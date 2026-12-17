@@ -10,14 +10,16 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shlex
 import signal
 import subprocess
 import threading
 from dataclasses import asdict, dataclass
+from functools import lru_cache
 from pathlib import Path
 
-from transept import content_cache, dataset_identity, options, settings, spaces
+from transept import content_cache, dataset_identity, options, platform_support, settings, spaces
 
 REQUEST_FILE = "request.json"
 PID_FILE = "pid.txt"
@@ -195,6 +197,59 @@ def shell_command(arguments: list[str]) -> str:
     return shlex.join(arguments)
 
 
+HELP_TIMEOUT = 10
+UPDATE_CORE = (
+    "Update Transept-core to a compatible build and run make core in Transept, "
+    "or select a compatible JAR in Settings."
+)
+
+
+@lru_cache(maxsize=8)
+def _run_options(
+    jar: Path, digest: str, java: str, java_stamp: content_cache.FileStamp | None
+) -> frozenset[str]:
+    """Cache successful help queries by engine content and Java installation."""
+    try:
+        result = subprocess.run(
+            [java, "-jar", str(jar), "run", "--help"],
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=HELP_TIMEOUT,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise OSError(f"Core run --help timed out after {HELP_TIMEOUT}s. Check {jar}.") from error
+    except OSError as error:
+        raise OSError(f"Cannot start Java ({java}). Check Java 21 and JAVA_HOME.") from error
+    if result.returncode:
+        detail = (result.stderr or result.stdout).strip()[:300]
+        raise OSError(f"Cannot read run --help from {jar}. {detail} {UPDATE_CORE}")
+    options = frozenset(re.findall(r"(?<![\w-])--[a-z][a-z0-9-]*", result.stdout))
+    if not options:
+        raise OSError(f"No run options found in the help from {jar}. {UPDATE_CORE}")
+    return options
+
+
+def check_core(request: RunRequest, jar: str) -> str:
+    """Check the extra options sent by launch and return the exact build for provenance."""
+    path = Path(jar).resolve()
+    stamp = content_cache.file_stamp(path)
+    if stamp is None:
+        raise FileNotFoundError(f"Core JAR not found at {path}. {UPDATE_CORE}")
+    digest = content_cache.file_digest(path)
+    java = settings.java_command()
+    supported = _run_options(path, digest, java, content_cache.file_stamp(Path(java)))
+    if content_cache.file_stamp(path) != stamp:
+        raise OSError("The core JAR changed during the compatibility check. Try again.")
+    required = {"--dataset-id"}
+    if "internal" in request.seeds:
+        required.add("--internal-seeds-directory")
+    missing = sorted(required - supported)
+    if missing:
+        raise OSError(f"This core JAR lacks {', '.join(missing)} for run. {UPDATE_CORE}")
+    return digest
+
+
 def launch(request: RunRequest, jar: str, data_root: str, runs_root: Path) -> Path:
     """Starts a run in the background and returns its job directory.
 
@@ -204,10 +259,15 @@ def launch(request: RunRequest, jar: str, data_root: str, runs_root: Path) -> Pa
     Raises:
         FileExistsError: If the run identifier is already used in the dataset.
     """
+    platform_support.require_workers()
     results = run_directory(runs_root, request.dataset, request.run_id)
     job = job_directory(runs_root, request.dataset, request.run_id)
     if results.exists() or job.exists():
         raise FileExistsError(f"Run '{request.run_id}' already exists in {request.dataset}")
+    jar_path = Path(jar).absolute()
+    stamp = content_cache.file_stamp(jar_path)
+    with content_cache.strict_hashes():
+        jar_digest = check_core(request, jar)
     root = Path(data_root)
     dataset_id = dataset_identity.identity(
         runs_root / "dataset-identities",
@@ -216,8 +276,9 @@ def launch(request: RunRequest, jar: str, data_root: str, runs_root: Path) -> Pa
         managed=root.resolve() == settings.datasets_root().resolve(),
     )
     with content_cache.strict_hashes():
-        jar_digest = content_cache.file_digest(Path(jar))
-        arguments = command(request, jar, data_root, runs_root, dataset_id)
+        arguments = command(request, str(jar_path), data_root, runs_root, dataset_id)
+    if content_cache.file_stamp(jar_path) != stamp:
+        raise OSError("The core JAR changed while preparing the run. Try again.")
     job.mkdir(parents=True)
     saved_request = {**asdict(request), "jarSha256": jar_digest}
     (job / REQUEST_FILE).write_text(
@@ -247,7 +308,7 @@ def read_pid(job: Path) -> int | None:
 
 def is_alive(pid: int | None) -> bool:
     """Tells whether a process is running."""
-    if pid is None:
+    if pid is None or pid <= 0 or not platform_support.workers_supported():
         return False
     try:
         os.kill(pid, 0)
@@ -280,6 +341,7 @@ def stop_requested(results: Path) -> bool:
 
 def cancel(job: Path) -> None:
     """Stops a running job and marks it as cancelled."""
+    platform_support.require_workers()
     (job / CANCELLED_FILE).write_text("cancelled by the user\n", encoding="utf-8")
     pid = read_pid(job)
     if is_alive(pid):

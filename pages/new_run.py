@@ -129,8 +129,12 @@ if internal_seeds.NAME in seeds:
             "the runs of this dataset."
         )
         if columns[1].button("Compute them now"):
-            internal_seeds.launch(current.jar, data_root, root, dataset)
-            st.rerun()
+            try:
+                internal_seeds.launch(current.jar, data_root, root, dataset)
+            except OSError as error:
+                st.error(str(error))
+            else:
+                st.rerun()
 repair_seeds = st.checkbox(
     "Repair the seeds",
     value=True,

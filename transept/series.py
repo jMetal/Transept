@@ -19,7 +19,7 @@ from dataclasses import asdict, dataclass, replace
 from enum import Enum
 from pathlib import Path
 
-from transept import runner, runs
+from transept import platform_support, runner, runs
 
 SERIES_FILE = "series.json"
 PID_FILE = "pid.txt"
@@ -197,6 +197,7 @@ def launch(
     Raises:
         FileExistsError: If the identifier or one of its runs is already used in the dataset.
     """
+    platform_support.require_workers()
     directory = series_directory(runs_root, request.dataset, request.run_id)
     requests = member_requests(request, count)
     if directory.exists():
@@ -204,6 +205,7 @@ def launch(
     for member in requests:
         if _exists(runs.run_of(runs_root, request.dataset, member.run_id)):
             raise FileExistsError(f"Run '{member.run_id}' already exists in {request.dataset}")
+    runner.check_core(request, jar)
     directory.mkdir(parents=True)
     saved = {
         "dataset": request.dataset,
@@ -229,6 +231,7 @@ def launch(
 
 def cancel(series: Series) -> None:
     """Stops launching runs and cancels the active ones."""
+    platform_support.require_workers()
     (series.directory / CANCELLED_FILE).write_text("cancelled by the user\n", encoding="utf-8")
     for member in members(series):
         if member.state == runs.RunState.RUNNING.value:

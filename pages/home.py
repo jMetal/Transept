@@ -152,7 +152,10 @@ def render_presentation(current: settings.Settings, problems: list[str]) -> None
         help="NSGA-II with its defaults on the example dataset, followed in the Monitor. "
         "It takes one or two minutes.",
     ):
-        launch_example(current)
+        try:
+            launch_example(current)
+        except OSError as error:
+            st.error(str(error))
     second.page_link(ui.NEW_RUN, label="New run", icon=":material/tune:", width="stretch")
     third.page_link(
         ui.ADD_DATASET, label="Add your proteins", icon=":material/add_circle:", width="stretch"
