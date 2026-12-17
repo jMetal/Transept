@@ -6,6 +6,8 @@ All notable changes to Transept are recorded here. The format follows
 
 ## [Unreleased]
 
+- Preserve compatibility with historical `structuralCoverage` metadata while consuming
+  canonical `coverage` and separate `tmStructuralCoverage` from updated Transept core builds.
 - Describe external data transfers beside provider controls. Require fresh authorization
   for sequence and checksum retries, and check cancellation between provider requests.
 - Explain optional installer limits separately from per-tool executable checks. Report

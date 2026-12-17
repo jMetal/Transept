@@ -43,6 +43,15 @@ temporary Java source file. It compares the file map and digest on synthetic inp
 without launching a search. If that internal API changes, review the probe and the
 format before changing Python's matching logic.
 
+## Mapping coverage compatibility
+
+The engine's per-protein `structures[].coverage` is the fraction of residues mapped to a
+structure. New Java metadata emits that field without the redundant `structuralCoverage`
+alias, while keeping `tmStructuralCoverage` as a separate TM-only metric. Transept prefers
+`coverage` and accepts `structuralCoverage` only as a fallback for historical JSON.
+When both fields exist but differ, the canonical value wins and a warning is logged.
+These mapping measures are distinct from the alignment objective named `coverage`.
+
 ## Background reports
 
 Saved objectives and alignments can be explored independently of the baseline and reference

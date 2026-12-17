@@ -253,6 +253,8 @@ def test_publication_keeps_uuid_and_original_provenance(draft, monkeypatch):
     "record, expected, conflict",
     [
         ({"coverage": 0.4}, 0.4, False),
+        ({"coverage": 0.4, "tmStructuralCoverage": 0.9}, 0.4, False),
+        ({"tmStructuralCoverage": 0.9}, None, False),
         ({"structuralCoverage": 0.6}, 0.6, False),
         ({"coverage": 0.5, "structuralCoverage": 0.5}, 0.5, False),
         ({}, None, False),
@@ -269,6 +271,32 @@ def test_verification_accepts_canonical_only_and_reports_missing_coverage():
     item = {"protein": "p", "status": "NUMBERED", "identity": 1, "tmStructuralCoverage": 1}
     evidence = {"p": {"coverage": 0.8, "tmCoverage": 1}}
     structures._verify_core_mappings({"structures": [dict(item, coverage=0.8)]}, evidence)
+    with pytest.raises(ValueError, match="Java did not verify"):
+        structures._verify_core_mappings({"structures": [item]}, evidence)
+
+
+def test_verification_accepts_historical_coverage_alias():
+    item = {
+        "protein": "p",
+        "status": "NUMBERED",
+        "identity": 1,
+        "structuralCoverage": 0.8,
+        "tmStructuralCoverage": 1,
+    }
+    evidence = {"p": {"coverage": 0.8, "tmCoverage": 1}}
+    structures._verify_core_mappings({"structures": [item]}, evidence)
+
+
+def test_verification_prefers_canonical_coverage_over_conflicting_historical_alias():
+    item = {
+        "protein": "p",
+        "status": "NUMBERED",
+        "identity": 1,
+        "coverage": 0.4,
+        "structuralCoverage": 0.8,
+        "tmStructuralCoverage": 1,
+    }
+    evidence = {"p": {"coverage": 0.8, "tmCoverage": 1}}
     with pytest.raises(ValueError, match="Java did not verify"):
         structures._verify_core_mappings({"structures": [item]}, evidence)
 
