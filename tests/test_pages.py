@@ -2522,3 +2522,31 @@ class TestRepairAlignment:
 
         # Assert
         assert "there was nothing to repair" in texts(app)
+
+
+@pytest.mark.parametrize("page,button", [(ui.HOME, "Run the example"), (ui.NEW_RUN, "Launch")])
+def test_incompatible_core_is_shown_before_launch(configured, monkeypatch, page, button):
+    def incompatible(*args):
+        raise OSError("This core JAR lacks --dataset-id for run. Run make core.")
+
+    monkeypatch.setattr(runner, "check_core", incompatible)
+    app = open_page(page)
+    next(b for b in app.button if b.label == button).click().run()
+    assert not app.exception
+    assert any("--dataset-id" in item.value for item in app.error)
+    assert not (settings.runs_root() / "jobs").exists()
+
+
+def test_results_read_old_and_new_mapping_coverage(configured, data_root):
+    path = write_finished_run(settings.runs_root(), data_root) / "metadata.json"
+    metadata = json.loads(path.read_text())
+    metadata["structures"][0].update(coverage=0, structuralCoverage=1)
+    metadata["structures"][1].update(structuralCoverage=0.5)
+    path.write_text(json.dumps(metadata))
+    original = path.read_bytes()
+    app = open_page(ui.RESULTS, selected_run=("toy", "done"))
+    assert not app.exception
+    table = next(d.value for d in app.dataframe if "Structural coverage" in d.value.columns)
+    assert table["Structural coverage"].tolist()[:2] == [0, 0.5]
+    assert pd.isna(table["Structural coverage"].iloc[2])
+    assert path.read_bytes() == original

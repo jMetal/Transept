@@ -180,7 +180,9 @@ def test_cancelled_blast_can_resume_with_its_remote_job_id(draft, monkeypatch):
     assert jobs.job_of(draft)["state"] == "cancelled"
     assert jobs.job_of(draft)["remote"]
     assert "@" not in (draft / jobs.JOB).read_text()
-    jobs.retry(draft, "author@example.org")
+    with pytest.raises(PermissionError):
+        jobs.retry(draft, "author@example.org")
+    jobs.retry(draft, "author@example.org", authorized=True)
     jobs.process(draft, "author@example.org")
     assert submitted == ["ACD"]
     assert jobs.results(draft)["custom"]["remoteJob"] == "ncbiblast-test"
@@ -242,3 +244,56 @@ def test_throttled_read_retries_after_provider_delay(monkeypatch):
     )
     assert len(requests) == 2
     assert waits == [2]
+
+
+def test_cancel_before_worker_prevents_submission(draft, monkeypatch):
+    monkeypatch.setattr(jobs, "_spawn", lambda *_: None)
+    monkeypatch.setattr(service, "search", lambda *_: pytest.fail("cancelled"))
+    jobs.start(draft, "exact", {"custom": ""}, authorized=True)
+    jobs.cancel(draft)
+    jobs.process(draft)
+    assert jobs.job_of(draft)["state"] == "cancelled"
+    with pytest.raises(PermissionError):
+        jobs.retry(draft)
+
+
+def test_changed_draft_blocks_previously_authorized_job(draft, monkeypatch):
+    monkeypatch.setattr(jobs, "_spawn", lambda *_: None)
+    monkeypatch.setattr(service, "search", lambda *_: pytest.fail("stale consent"))
+    jobs.start(draft, "exact", {"custom": ""}, authorized=True)
+    path = draft / "preparation.json"
+    path.write_bytes(path.read_bytes().replace(b"ACD", b"AAA"))
+    with pytest.raises(PermissionError, match="changed"):
+        jobs.process(draft)
+
+
+def test_cancel_between_http_attempts_stops_retries(monkeypatch):
+    calls = []
+
+    def unavailable(request, **kwargs):
+        calls.append(request)
+        raise TimeoutError
+
+    monkeypatch.setattr(uniprot_import.urllib.request, "urlopen", unavailable)
+    monkeypatch.setattr(uniprot_import.time, "sleep", lambda _: None)
+    with uniprot_import.stop_requests_when(lambda: bool(calls)):
+        with pytest.raises(InterruptedError):
+            uniprot_import.request("https://example.invalid/")
+    assert len(calls) == 1
+
+
+def test_blast_requires_permission_and_sends_only_query_fields(monkeypatch):
+    sent = []
+
+    def capture(url, data):
+        sent.append(parse_qs(data.decode()))
+        return b"ncbiblast-test", {}
+
+    monkeypatch.setattr(uniprot_import, "request", capture)
+    with pytest.raises(PermissionError):
+        service.submit_blast("ACD", "author@example.org", authorized=False)
+    assert not sent
+    service.submit_blast("ACD", "author@example.org", authorized=True)
+    assert sent[0]["sequence"] == ["ACD"]
+    assert sent[0]["email"] == ["author@example.org"]
+    assert set(sent[0]) == {*service.BLAST_PARAMETERS, "sequence", "email"}

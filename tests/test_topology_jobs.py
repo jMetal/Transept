@@ -286,3 +286,9 @@ def test_remote_disconnect_resumes_the_same_attempt(draft, mock_worker, monkeypa
     assert _run(draft, key)["state"] == "completed"
     assert calls[0] == calls[1] != calls[2]
     assert "mock-token" not in str(jobs.status(draft))
+
+
+def test_cancelled_remote_never_starts_provider(tmp_path, monkeypatch):
+    monkeypatch.setattr(provider.subprocess, "Popen", lambda *_: pytest.fail("remote request"))
+    with pytest.raises(provider.Cancelled):
+        provider.run({"mode": "remote"}, tmp_path, 5, lambda: True)
