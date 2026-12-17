@@ -10,7 +10,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from transept import branding, content_cache, identification_jobs
+from transept import branding, content_cache, disclosure, identification_jobs
 from transept import fasta_preparation as preparation
 from transept import topology_jobs as jobs
 from transept import topology_predictions as predictions
@@ -136,19 +136,8 @@ def _start(root: Path, mode: str, authorized: bool, sha256: str) -> None:
                 )
         return
     if st.button("Predict transmembrane topology", disabled=not (authorized and ready)):
+        disclosure.consume()
         _act(jobs.start, root, predictor, authorized=authorized, input_sha256=sha256)
-
-
-def _authorization(root: Path, sha256: str) -> bool:
-    st.info(
-        "BioLib runs DeepTMHMM remotely. The selected amino acid sequences and their internal "
-        "identifiers may be transmitted to BioLib, which applies its own retention and usage "
-        "policies. Predictions can take considerable time. UniProt identification is optional. "
-        "For confidential or unpublished sequences, consider local prediction or offline upload."
-    )
-    return st.checkbox(
-        "Authorize sending the selected sequences to BioLib", key=f"{root.name}:{sha256}:consent"
-    )
 
 
 def _retry_ready(remote: bool) -> bool:
@@ -158,7 +147,7 @@ def _retry_ready(remote: bool) -> bool:
     return ready
 
 
-def _job(root: Path, job: dict, live: bool, authorized: bool) -> None:
+def _job(root: Path, job: dict, live: bool) -> None:
     if not job:
         return
     done = sum(len(batch["done"]) for batch in job["batches"])
@@ -175,7 +164,12 @@ def _job(root: Path, job: dict, live: bool, authorized: bool) -> None:
         st.rerun()
     remote = job["config"]["mode"] == "remote"
     if live:
-        cancel_remote = remote and st.checkbox("Also request cancellation on BioLib")
+        if remote:
+            st.caption("Remote cancellation sends the job ID to BioLib. Uploaded data cannot "
+                       "be recalled. Use this external action only with permission.")
+        cancel_remote = remote and st.checkbox(
+            "Also request cancellation on BioLib", key=f"remote-cancel:{job['jobId']}"
+        )
         if st.button("Cancel prediction"):
             jobs.cancel(root, job["jobId"], remote=cancel_remote)
             st.rerun()
@@ -185,7 +179,11 @@ def _job(root: Path, job: dict, live: bool, authorized: bool) -> None:
             )
     elif job["state"] in jobs.RETRYABLE:
         ready = _retry_ready(remote)
+        authorized = remote and disclosure.authorize(
+            root, "remote", [job["jobId"], job.get("inputSha256")], retry=True
+        )
         if st.button("Retry failed predictions", disabled=remote and not (authorized and ready)):
+            disclosure.consume()
             _act(jobs.retry, root, authorized=authorized)
     _job_details(job)
 
@@ -352,13 +350,12 @@ def render(
         return
     _show_status(root, manifest, included, saved, records, live, wizard)
     mode = st.radio("Topology acquisition", [REMOTE, LOCAL, UPLOAD], key=f"{root.name}:topology")
-    authorization_needed = mode == REMOTE or (
-        job.get("state") in jobs.RETRYABLE and job["config"]["mode"] == "remote"
-    )
     fasta, sha256 = _prediction_input(
         root, tuple(sorted(selected)), content_cache.file_stamp(root / "preparation.json")
     )
-    authorized = _authorization(root, sha256) if authorization_needed else False
+    authorized = (
+        disclosure.authorize(root, "remote", sha256) if mode == REMOTE and not live else False
+    )
     _prediction_content(
         root,
         manifest,
@@ -416,7 +413,7 @@ def _prediction_content(
     sha256,
     wizard,
 ):
-    _job(root, job, live, authorized)
+    _job(root, job, live)
     change = not wizard or not saved or st.checkbox("Replace or regenerate topology predictions")
     if not live and not identification_active and change:
         _run_prediction(root, mode, authorized, sha256)

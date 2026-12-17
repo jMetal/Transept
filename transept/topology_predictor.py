@@ -118,6 +118,8 @@ class Predictor:
 
 def run(config: dict, directory: Path, timeout: int, cancelled) -> Path:
     """Run a batch in an isolated directory and preserve its native output tree."""
+    if cancelled():
+        raise Cancelled
     directory = directory.absolute()
     fasta = directory / "topology_input.fasta"
     output = directory / "raw"
@@ -147,7 +149,10 @@ def run(config: dict, directory: Path, timeout: int, cancelled) -> Path:
             _wait(process, timeout, cancelled)
         finally:
             if process.poll() is None:
-                os.killpg(process.pid, signal.SIGKILL)
+                if hasattr(os, "killpg"):
+                    os.killpg(process.pid, signal.SIGKILL)
+                else:
+                    process.kill()
     error = directory / "provider-error.json"
     if process.returncode:
         raise ValueError(
@@ -180,6 +185,9 @@ def _wait(process, timeout, cancelled) -> None:
 def fetch_remote(directory: Path, app: str) -> None:
     import biolib
 
+    cancel = directory.parent.parent / "cancel"
+    if cancel.exists():
+        raise Cancelled
     (directory / "provider-error.json").unlink(missing_ok=True)
     remote = directory / "remote.json"
     if remote.exists():
@@ -193,6 +201,8 @@ def fetch_remote(directory: Path, app: str) -> None:
                 {"message": f"BioLib resolved an unexpected release ({version})."},
             )
             raise ValueError("Unexpected BioLib release.")
+        if cancel.exists():
+            raise Cancelled
         job = application.cli(args="--fasta topology_input.fasta", blocking=False)
         preparation.write(
             remote,

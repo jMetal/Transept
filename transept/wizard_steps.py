@@ -102,7 +102,7 @@ def matrices(data: wizard.Preparation, read_only: bool, panel: str = "Matrix gen
     live = job.get("status") in structure_jobs.ACTIVE
     if job.get("mode") in {"matrices", "validate-matrices"}:
         if not read_only:
-            structure_view._progress(data.root, job, live, False)
+            structure_view._progress(data.root, job, live)
         else:
             st.caption(f"Last matrix job · {job['status']}")
     valid = [key for key, status in data.matrix_statuses.items() if status == wizard.COMPLETE]
@@ -232,7 +232,7 @@ def _publication(data: wizard.Preparation, read_only: bool) -> None:
     live = job.get("status") in structure_jobs.ACTIVE
     if job.get("mode") == "publish":
         if not read_only:
-            structure_view._progress(data.root, job, live, False)
+            structure_view._progress(data.root, job, live)
         else:
             st.caption(f"Last publication job · {job['status']}")
     if not read_only and st.button(

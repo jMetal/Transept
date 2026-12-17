@@ -7,7 +7,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-from transept import content_cache
+from transept import content_cache, disclosure
 from transept import fasta_preparation as preparation
 from transept import identification_jobs as jobs
 from transept.protein_identification import Status
@@ -27,6 +27,7 @@ def _manifest(path: Path, stamp: content_cache.FileStamp | None) -> dict:
 
 def _start(root: Path, method: str, targets: dict, authorized: bool = False, email: str = ""):
     try:
+        disclosure.consume()
         jobs.start(root, method, targets, authorized=authorized, email=email)
     except (OSError, ValueError) as error:
         st.error(str(error))
@@ -61,9 +62,14 @@ def _progress(root: Path, job: dict, active: bool) -> None:
             if job["method"] == "blast"
             else ""
         )
-        if st.button("Retry unfinished or failed identifications"):
+        st.caption("Previous request · " + ", ".join(job["targets"]))
+        allowed = disclosure.authorize(
+            root, job["method"], [job["targets"], job["done"], email], retry=True
+        )
+        if st.button("Retry unfinished or failed identifications", disabled=not allowed):
             try:
-                jobs.retry(root, email)
+                disclosure.consume()
+                jobs.retry(root, email, authorized=allowed and job["method"] != "lookup")
             except (OSError, ValueError) as error:
                 st.error(str(error))
             else:
@@ -99,25 +105,17 @@ def _manual_accession(root: Path, unresolved: list[str], evidence: dict) -> None
             else:
                 st.rerun()
     identifier = st.text_input("UniProt accession, isoform or entry name", value=selected)
+    disclosure.notice("lookup")
     if st.button("Verify identifier", disabled=not identifier.strip()):
         _start(root, "lookup", {key: identifier.strip()})
 
 
 def _manual_search(root: Path, unresolved: list[str], mode: str) -> None:
     exact = mode == "Exact sequence search"
-    if exact:
-        st.caption("UniParc receives a sequence checksum. Transept verifies the returned sequence.")
-    else:
-        st.caption("BLASTp sends the selected amino acid sequences and contact email to EMBL-EBI.")
     all_proteins = st.checkbox("All unresolved proteins")
     selected = unresolved if all_proteins else st.multiselect("Proteins to identify", unresolved)
     email = st.text_input("EMBL-EBI contact email", key=f"{root.name}:email") if not exact else ""
-    consent = st.checkbox(
-        "Authorize sending sequence checksums to UniParc"
-        if exact
-        else "Authorize sending the selected sequences to EMBL-EBI",
-        key=f"{root.name}:authorize:{mode}",
-    )
+    consent = disclosure.authorize(root, "exact" if exact else "blast", [selected, email])
     if st.button(
         "Start exact search" if exact else "Start BLASTp", disabled=not selected or not consent
     ):
@@ -189,6 +187,8 @@ def _identification_actions(root: Path, proteins: dict, selection: dict, evidenc
     hints = {
         key: proteins[key]["uniprot_hint"] for key in unresolved if proteins[key]["uniprot_hint"]
     }
+    if selection["identify"]:
+        disclosure.notice("lookup")
     if selection["identify"] and st.button("Look up FASTA identifiers", disabled=not hints):
         _start(root, "lookup", hints)
     _manual(root, unresolved, evidence)

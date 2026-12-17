@@ -16,7 +16,7 @@ from uuid import uuid4
 from Bio.PDB.PDBExceptions import PDBConstructionException
 
 from transept import fasta_preparation as preparation
-from transept import identification_jobs, topology_jobs, uniprot_import
+from transept import identification_jobs, platform_support, topology_jobs, uniprot_import
 from transept import structure_preparation as workspace
 from transept import structure_providers as providers
 
@@ -61,6 +61,7 @@ def start(
     options: dict,
     uploads: tuple[tuple[str, str, bytes], ...] = (),
 ) -> None:
+    platform_support.require_workers()
     with lock(root) as handle:
         bundle, manifest, proteins = workspace.source(root)
         if not targets or not set(targets) <= proteins.keys():
@@ -330,7 +331,8 @@ def process(root: Path) -> None:
         bundle, _, proteins = workspace.source(root)
         if bundle.name != job["bundle"]:
             raise ValueError("The topology changed before this job started.")
-        _dispatch(root, bundle, proteins, job, work, path, cancelled)
+        with uniprot_import.stop_requests_when(cancelled):
+            _dispatch(root, bundle, proteins, job, work, path, cancelled)
         if (
             not cancelled()
             and not job["errors"]

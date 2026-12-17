@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import fcntl
 import hashlib
 import json
 import os
@@ -15,8 +14,8 @@ from urllib.error import HTTPError
 from xml.etree.ElementTree import ParseError
 
 from transept import fasta_preparation as preparation
+from transept import platform_support, uniprot_import
 from transept import protein_identification as service
-from transept import uniprot_import
 
 JOB = "identification-job.json"
 EVIDENCE = "identification.json"
@@ -33,7 +32,7 @@ class Cancelled(Exception):
 
 def _lock(file) -> bool:
     try:
-        fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        platform_support.lock_file(file, blocking=False)
         return True
     except BlockingIOError:
         return False
@@ -80,6 +79,7 @@ def start(
     email: str = "",
 ) -> None:
     """Record a request before starting a detached worker."""
+    platform_support.require_workers()
     if method not in {"lookup", "exact", "blast"}:
         raise ValueError("Unknown identification method.")
     if method != "lookup" and not authorized:
@@ -99,6 +99,7 @@ def start(
         remote = previous.get("remote", {}) if method == previous.get("method") else {}
         (root / CANCEL).unlink(missing_ok=True)
         document = {
+            "inputDigest": hashlib.sha256((root / "preparation.json").read_bytes()).hexdigest(),
             "state": "queued",
             "method": method,
             "targets": targets,
@@ -134,7 +135,7 @@ def cancel(root: Path) -> None:
     (root / CANCEL).touch()
 
 
-def retry(root: Path, email: str = "") -> None:
+def retry(root: Path, email: str = "", *, authorized: bool = False) -> None:
     previous = job_of(root)
     evidence = results(root)
     targets = {
@@ -143,7 +144,7 @@ def retry(root: Path, email: str = "") -> None:
         if key not in previous["done"]
         or evidence.get(key, {}).get("status") == service.Status.SERVICE_ERROR
     }
-    start(root, previous["method"], targets, authorized=previous["authorized"], email=email)
+    start(root, previous["method"], targets, authorized=authorized, email=email)
 
 
 def _cancelled(root: Path) -> None:
@@ -251,12 +252,19 @@ def process(root: Path, email: str = "") -> None:
                 time.sleep(1)
             job["state"] = "running"
             preparation.write(root / JOB, job)
+            _cancelled(root)
+            data = (root / "preparation.json").read_bytes()
+            if job["method"] != "lookup" and (
+                not job["authorized"] or job.get("inputDigest") != hashlib.sha256(data).hexdigest()
+            ):
+                raise PermissionError("The preparation changed. Authorize a new search.")
             proteins = {
-                p["internal_id"]: p for p in preparation.read(root / "preparation.json")["proteins"]
+                p["internal_id"]: p for p in json.loads(data)["proteins"]
             }
             for key, hint in job["targets"].items():
                 _cancelled(root)
-                _process_protein(root, job, proteins[key], hint, email)
+                with uniprot_import.stop_requests_when((root / CANCEL).exists):
+                    _process_protein(root, job, proteins[key], hint, email)
         job["state"] = "finished"
     except Cancelled:
         job["state"] = "cancelled"

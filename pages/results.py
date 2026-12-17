@@ -15,6 +15,7 @@ from transept import (
     content_cache,
     dataset_identity,
     datasets,
+    disclosure,
     ensemble,
     exports,
     front,
@@ -27,6 +28,7 @@ from transept import (
     settings,
     structure_chart,
     structure_export,
+    structure_mapping,
     superposition,
     tracks,
     tutorials,
@@ -235,7 +237,7 @@ if not in_aggregate:
                 {
                     "Protein": item["protein"],
                     "Status": item["status"],
-                    "Structural coverage": item.get("structuralCoverage", item.get("coverage")),
+                    "Structural coverage": structure_mapping.structural_coverage(item),
                     "TM structural coverage": item.get("tmStructuralCoverage"),
                 }
                 for item in metadata["structures"]
@@ -844,6 +846,7 @@ with gpcrdb_tab:
             "fetched from GPCRdb yet. Transept asks GPCRdb (gpcrdb.org) only when you press the "
             "button, sending only the names of the receptors, and keeps the answers for later."
         )
+        disclosure.notice("numbering")
         if st.button("Get the GPCRdb numbering", icon=":material/download:"):
             bar = st.progress(0.0, text="Asking GPCRdb...")
             fetched = generic_numbers.fetch_all(

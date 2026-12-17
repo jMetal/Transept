@@ -10,6 +10,7 @@ import pandas as pd
 import streamlit as st
 
 from transept import (
+    disclosure,
     draft_revision,
     fasta_view,
     identification_jobs,
@@ -126,6 +127,7 @@ def _input(mode: str) -> tuple[str, bytes]:
     accessions = st.text_area("UniProt accessions")
     ids = uniprot_import.parse_identifiers(accessions)
     key = "wizard-uniprot-retrieved"
+    disclosure.notice("lookup")
     if st.button("Retrieve sequences from UniProt", disabled=not 2 <= len(ids) <= 25):
         try:
             records = []
@@ -243,6 +245,7 @@ def _replace_accession(data: wizard_state.Preparation) -> None:
     with st.expander("Verify a replacement UniProt accession"):
         protein = st.selectbox("Protein for accession verification", list(data.proteins))
         hint = st.text_input("Replacement UniProt accession")
+        disclosure.notice("lookup")
         if st.button("Verify replacement accession", disabled=not uniprot_import.recognize(hint)):
             screens.action(identification_jobs.start, data.root, "lookup", {protein: hint.strip()})
 

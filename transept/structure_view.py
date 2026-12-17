@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
-from transept import datasets, distances, structure_chart
+from transept import datasets, disclosure, distances, structure_chart
 from transept import fasta_preparation as preparation
 from transept import structure_jobs as jobs
 from transept import structure_preparation as workspace
@@ -30,17 +30,17 @@ def _action(function, *args, **kwargs):
         st.rerun()
 
 
-def _acquire(root: Path, mode: str, proteins: dict, document: dict) -> bool:
+def _acquire(root: Path, mode: str, proteins: dict, document: dict) -> None:
     if mode == EXPORT:
         st.markdown(
             "Use [ColabFold](https://github.com/sokrypton/ColabFold) or "
             "[AlphaFold](https://github.com/deepmind/alphafold) independently. "
             "Return the resulting models through **Upload your own structures**."
         )
-        return False
+        return
     if mode == UPLOAD:
         _upload(root, proteins)
-        return False
+        return
     scope = st.radio("Proteins to acquire", ["Missing only", "All", "Choose proteins"])
     missing = [key for key in proteins if key not in document["selected"]]
     targets = (
@@ -51,27 +51,27 @@ def _acquire(root: Path, mode: str, proteins: dict, document: dict) -> bool:
         else missing
     )
     if mode == RCSB:
-        return _rcsb_controls(root, targets)
-    st.caption("AlphaFold DB receives verified accessions. Sequence identity is checked locally.")
+        _rcsb_controls(root, targets)
+        return
+    disclosure.notice("alphafold")
     if st.button("Retrieve AlphaFold DB models", disabled=not targets):
         _action(jobs.start, root, "alphafold", targets, {})
-    return False
 
 
-def _rcsb_controls(root: Path, targets: list[str]) -> bool:
+def _rcsb_controls(root: Path, targets: list[str]) -> None:
     method = st.radio("RCSB discovery input", ["Original sequence", "Verified UniProt accession"])
     if method == "Verified UniProt accession":
-        st.caption("RCSB receives the verified accession. The sequence is checked locally.")
+        disclosure.notice("rcsb-accession")
         if st.button("Search experimental structures", disabled=not targets):
             _action(jobs.start, root, "rcsb-accession", targets, {})
-        return False
-    st.caption("RCSB sequence search sends the selected original amino acid sequences.")
-    authorized = st.checkbox("Authorize sending sequences to RCSB PDB", key=f"{root.name}:rcsb")
+        return
     level = st.selectbox("Discovery identity cutoff", providers.LEVELS, format_func="{:.0%}".format)
     evalue = st.number_input(
         "Maximum E-value", min_value=1e-100, max_value=1.0, value=1e-5, format="%.2e"
     )
+    authorized = disclosure.authorize(root, "rcsb", [targets, level, evalue])
     if st.button("Search experimental structures", disabled=not targets or not authorized):
+        disclosure.consume()
         _action(
             jobs.start,
             root,
@@ -79,7 +79,6 @@ def _rcsb_controls(root: Path, targets: list[str]) -> bool:
             targets,
             {"authorized": authorized, "identity": level, "evalue": evalue},
         )
-    return authorized
 
 
 def _upload(root: Path, proteins: dict) -> None:
@@ -127,7 +126,7 @@ def _upload(root: Path, proteins: dict) -> None:
         )
 
 
-def _progress(root: Path, job: dict, live: bool, authorized: bool) -> None:
+def _progress(root: Path, job: dict, live: bool) -> None:
     if not job:
         return
     st.caption(
@@ -142,8 +141,15 @@ def _progress(root: Path, job: dict, live: bool, authorized: bool) -> None:
         if st.button("Cancel structure job"):
             _action(jobs.cancel, root, job["id"])
     elif job["status"] != "completed":
-        if st.button("Retry structure job", disabled=job["mode"] == "rcsb" and not authorized):
-            _action(jobs.retry, root, authorized=authorized)
+        remote = job["mode"] in {"rcsb", "rcsb-accession", "alphafold", "pae"}
+        allowed = True
+        if remote:
+            remaining = [key for key in job["targets"] if key not in job["done"]]
+            st.caption("Retry proteins · " + ", ".join(remaining))
+            allowed = disclosure.authorize(root, job["mode"], [job["id"], remaining], retry=True)
+        if st.button("Retry structure job", disabled=not allowed):
+            disclosure.consume()
+            _action(jobs.retry, root, authorized=allowed and job["mode"] == "rcsb")
 
 
 def _rows(proteins: dict, document: dict, identity: dict):
@@ -229,7 +235,9 @@ def _pae_controls(root: Path, key: str, candidate: str, live: bool) -> None:
     path = workspace.folder(root) / "candidates" / candidate / "pae.json"
     if path.exists():
         st.download_button("Download AlphaFold PAE", path.read_bytes, "pae.json")
-    elif st.button("Retrieve AlphaFold PAE", disabled=live):
+        return
+    disclosure.notice("pae")
+    if st.button("Retrieve AlphaFold PAE", disabled=live):
         _action(jobs.start, root, "pae", [key], {"candidate": candidate})
 
 
@@ -347,10 +355,9 @@ def render(
         if show_acquisition
         else None
     )
-    authorized = False
     if show_acquisition and not live and not document.get("published"):
-        authorized = _acquire(root, mode, proteins, document)
-    _progress(root, job, live, authorized)
+        _acquire(root, mode, proteins, document)
+    _progress(root, job, live)
     st.download_button(
         "Download sequences for external structure prediction",
         workspace.missing_fasta(proteins, document["selected"]),

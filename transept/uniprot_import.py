@@ -21,6 +21,8 @@ import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from email.utils import parsedate_to_datetime
 from pathlib import Path
@@ -112,6 +114,19 @@ class _CheckedRedirect(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
+_CANCELLED = ContextVar("cancelled_provider_request", default=None)
+
+
+@contextmanager
+def stop_requests_when(cancelled: Callable[[], bool]):
+    """Check the worker cancellation mark even between HTTP retries or result pages."""
+    token = _CANCELLED.set(cancelled)
+    try:
+        yield
+    finally:
+        _CANCELLED.reset(token)
+
+
 def request(
     url: str, data: bytes | None = None, *, limit: int | None = None,
     allow_url=None, content_type: str | None = None,
@@ -125,6 +140,9 @@ def request(
         if allow_url else urllib.request.urlopen
     )
     for attempt in range(3):
+        cancelled = _CANCELLED.get()
+        if cancelled is not None and cancelled():
+            raise InterruptedError("External request cancelled.")
         try:
             with open_request(query, timeout=TIMEOUT_SECONDS) as reply:
                 body = reply.read(limit + 1) if limit is not None else reply.read()

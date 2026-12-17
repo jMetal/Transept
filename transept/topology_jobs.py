@@ -16,7 +16,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
-from transept import content_cache, identification_jobs, uniprot_import
+from transept import content_cache, identification_jobs, platform_support, uniprot_import
 from transept import fasta_preparation as preparation
 from transept import topology_predictions as predictions
 from transept import topology_predictor as provider
@@ -119,6 +119,7 @@ def start(
     authorized: bool = False,
     input_sha256: str | None = None,
 ) -> str:
+    platform_support.require_workers()
     predictor.check(authorized)
     config = predictor.configuration()
     with locked(root, selection=True) as lock:
@@ -200,6 +201,7 @@ def cancel(root: Path, job_id: str, *, remote: bool = False) -> None:
 
 
 def retry(root: Path, *, authorized: bool = False) -> None:
+    platform_support.require_workers()
     job = status(root)
     if job.get("state") not in RETRYABLE:
         raise ValueError("There is no unfinished topology job to retry.")

@@ -4,7 +4,7 @@ guided by a checklist."""
 import pandas as pd
 import streamlit as st
 
-from transept import dataset_builder, settings, tutorials, ui, uniprot_import
+from transept import dataset_builder, disclosure, settings, tutorials, ui, uniprot_import
 from transept.dataset_builder import DatasetBuildError, DatasetFiles, Source
 from transept.dataset_check import Status
 
@@ -44,6 +44,7 @@ def from_uniprot() -> tuple[Source | None, tuple[Source, ...], tuple]:
         "they are not asked for again. The transmembrane and intramembrane segments of UniProt are "
         "marked as transmembrane."
     )
+    disclosure.notice("import")
     if st.button("Get them", icon=":material/download:", disabled=not identifiers):
         bar = st.progress(0.0, text="Asking UniProt and AlphaFold DB...")
         imported = uniprot_import.fetch(
