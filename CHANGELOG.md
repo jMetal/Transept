@@ -6,6 +6,10 @@ All notable changes to Transept are recorded here. The format follows
 
 ## [Unreleased]
 
+- The notice of **Monitor** about best values that do not change says only what has happened, in a
+  discreet line, without suggesting to stop: it is common during a search and they may improve
+  again. The generations are counted with the offspring of the run, not with its population.
+
 - Verify live UniProtKB matches after exact UniParc searches, automatically accept only a unique fully verified accession, and review ambiguous proteins in a compact dialog without blocking topology or researcher-provided PDB files.
 
 - Preserve compatibility with historical `structuralCoverage` metadata while consuming
@@ -125,8 +129,8 @@ All notable changes to Transept are recorded here. The format follows
   several tools are recommended, and how to use them. Tutorial *Which seed alignments to start
   from*, with what happened in the datasets studied.
 - **Monitor**: progress of runs and series; stop them early keeping their results, or cancel them. It
-  says when the best values have not improved for a number of generations (10 by default, adjustable),
-  without stopping anything; the notice goes away if they improve again.
+  says when the best values have not changed for a number of generations (10 by default,
+  adjustable), as information only; the notice goes away if they improve again.
 - **History**: runs and series, with a trash to restore them.
 - **Results**: the front of two or three objectives with its extremes and knee, the seed alignments
   (precomputed or internal), the alignment helix by helix with the gaps that break a helix, metrics
