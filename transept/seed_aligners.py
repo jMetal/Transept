@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import errno
 import json
 import math
 import os
+import platform
 import re
 import shutil
 import subprocess
@@ -211,33 +213,88 @@ class Installation:
     package_build: str = ""
 
 
-@lru_cache(maxsize=32)
+def local_environment() -> dict[str, str]:
+    """Keep hosted prediction credentials out of third-party executable environments."""
+    private = {"BIOLIB_TOKEN", "TRANSEPT_IDENTIFICATION_EMAIL"}
+    return {key: value for key, value in os.environ.items() if key not in private}
+
+
 def _discover(tool: str, override: str, search_path: str) -> Installation:
     spec = TOOLS[tool]
     path = override or next(
         (found for name in spec.executables if (found := shutil.which(name, path=search_path))), ""
     )
     if not path:
+        blocked = next(
+            (
+                Path(folder) / name
+                for folder in search_path.split(os.pathsep)
+                if folder
+                for name in spec.executables
+                if (Path(folder) / name).is_file()
+            ),
+            None,
+        )
+        if blocked:
+            return Installation("Not executable", str(blocked))
         return Installation("Not installed")
     binary = Path(path).absolute()
-    if not binary.is_file() or not os.access(binary, os.X_OK):
-        return Installation("Invalid executable path", str(binary))
+    if not binary.is_file():
+        return Installation("Not installed", str(binary), detail="Check the configured path.")
+    if not os.access(binary, os.X_OK):
+        return Installation("Not executable", str(binary), detail="Check execute permissions.")
+    try:
+        return _probe(tool, binary, content_cache.file_stamp(binary))
+    except OSError as error:
+        return Installation("Compatibility unknown", str(binary), detail=str(error))
+
+
+def _wrong_architecture(binary: Path, error: OSError) -> bool:
+    if error.errno is not None and error.errno == getattr(errno, "EBADARCH", None):
+        return True
+    if error.errno != errno.ENOEXEC:
+        return False
+    # An invalid script can also cause ENOEXEC. Only diagnose a known ELF mismatch.
+    machines = {"x86_64": 62, "amd64": 62, "aarch64": 183, "arm64": 183}
+    host = machines.get(platform.machine().lower())
+    with binary.open("rb") as source:
+        header = source.read(20)
+    if len(header) < 20 or not header.startswith(b"\x7fELF") or header[5] not in (1, 2):
+        return False
+    machine = int.from_bytes(header[18:20], "little" if header[5] == 1 else "big")
+    return host is not None and machine in machines.values() and machine != host
+
+
+@lru_cache(maxsize=32)
+def _probe(tool: str, binary: Path, stamp: content_cache.FileStamp | None) -> Installation:
+    spec = TOOLS[tool]
     try:
         probe = subprocess.run(
             [str(binary), spec.probe],
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             stdin=subprocess.DEVNULL,
+            env=local_environment(),
             text=True,
             errors="replace",
             timeout=5,
             check=False,
         )
-    except (OSError, subprocess.TimeoutExpired) as error:
-        return Installation("Execution error", str(binary), detail=str(error))
+    except PermissionError:
+        return Installation("Not executable", str(binary), detail="Check execute permissions.")
+    except subprocess.TimeoutExpired:
+        return Installation("Compatibility unknown", str(binary), detail="Version check timed out.")
+    except OSError as error:
+        if _wrong_architecture(binary, error):
+            return Installation("Incompatible architecture", str(binary))
+        if error.errno == errno.ENOEXEC:
+            return Installation("Not executable", str(binary), detail="Check format and CPU type.")
+        return Installation("Compatibility unknown", str(binary), detail=str(error))
     match = re.search(spec.version_pattern, probe.stdout, re.IGNORECASE | re.MULTILINE)
     if not match or probe.returncode not in spec.probe_exits:
-        return Installation("Execution error", str(binary), detail=probe.stdout[:500])
+        return Installation(
+            "Compatibility unknown", str(binary), detail="Unexpected version response."
+        )
     version = match[1]
     if not re.fullmatch(spec.supported, version):
         return Installation("Unsupported version", str(binary), version)
@@ -257,8 +314,8 @@ def _package_build(binary: Path, package: str) -> str:
             record = json.loads(path.read_text())
         except (OSError, ValueError):
             continue
-        if record.get("name") == package:
-            return f"{package}={record['version']}={record['build']}"
+        if isinstance(record, dict) and record.get("name") == package and "build" in record:
+            return f"{package}={record.get('version', 'unknown')}={record['build']}"
     return ""
 
 
@@ -272,7 +329,7 @@ def discover() -> dict[str, Installation]:
 
 
 def refresh() -> None:
-    _discover.cache_clear()
+    _probe.cache_clear()
 
 
 def command(tool: str, path: str, options: dict, threads: int, aliases: list[str]) -> list[str]:

@@ -16,6 +16,7 @@ from transept import (
     draft_revision,
     draft_seeds,
     internal_seeds,
+    platform_support,
     repair,
     seed_aligners,
     seed_jobs,
@@ -264,6 +265,8 @@ def _card(data, tool, installation, unavailable, selected, config, existing, rec
         st.caption(
             f"{unavailable.get(tool, 'Available')} · Version {installation.version or 'unknown'}"
         )
+        if installation.status != "Available":
+            st.caption(f"Check TRANSEPT_ALIGNER_{tool.upper()} or PATH. {installation.detail}")
         if recent:
             st.caption(f"{recent['status']} · {recent.get('completedAt', recent['submittedAt'])}")
         if existing:
@@ -318,6 +321,14 @@ def _existing_file(data, tool, path, state):
 
 
 def configure(data, read_only):
+    st.caption(platform_support.platform_notice())
+    st.caption(
+        "Each tool is checked independently. Set `TRANSEPT_ALIGNER_<TOOL_ID>` or add its "
+        "executable to PATH on the machine running Transept, then refresh."
+    )
+    if not platform_support.workers_supported():
+        st.warning(platform_support.WORKER_NOTICE)
+        read_only = True
     if st.button("Refresh installed aligners"):
         seed_aligners.refresh()
     installations = seed_aligners.discover()
@@ -370,7 +381,7 @@ def _aligner_cards(
                 recent,
                 read_only,
             )
-            if checked:
+            if checked and tool not in unavailable:
                 choices[tool] = config
     return choices
 

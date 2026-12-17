@@ -27,7 +27,7 @@ COPY examples/ examples/
 COPY lib/transept-core-*-jar-with-dependencies.jar lib/transept-core.jar
 
 # Runs, datasets and settings live in the volume, not in the image.
-ENV TRANSEPT_HOME=/data TRANSEPT_CORE_JAR=/app/lib/transept-core.jar
+ENV TRANSEPT_CONTAINER=docker TRANSEPT_HOME=/data TRANSEPT_CORE_JAR=/app/lib/transept-core.jar
 RUN useradd --create-home transept && mkdir /data && chown transept /data
 USER transept
 VOLUME /data
