@@ -120,8 +120,8 @@ def show_series(chosen: series.Series, members: list[series.Member]) -> None:
 
 def idle_generations(run: runs.Run) -> int:
     """Generations without improvement of a run, from its files."""
-    population = runs.config(run).get("populationSize") or convergence.DEFAULT_POPULATION
-    return convergence.generations_without_improvement(runs.progress(run), int(population))
+    size = convergence.generation_size(runs.config(run))
+    return convergence.generations_without_improvement(runs.progress(run), size)
 
 
 def suggest_stopping_series(active: list[series.Member]) -> None:
