@@ -1977,7 +1977,12 @@ class TestMonitor:
 
     @staticmethod
     def notices(app: AppTest) -> list[str]:
-        return [item.value for item in app.info if "have not improved" in item.value]
+        shown = [item.value for item in [*app.info, *app.caption]]
+        return [
+            text
+            for text in shown
+            if "have not improved" in text or "No change in the best values" in text
+        ]
 
     def test_should_suggest_stopping_a_run_that_does_not_improve(self, configured):
         self.stalled_run(settings.DEFAULT_PATIENCE)
