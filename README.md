@@ -98,6 +98,13 @@ environment) and `make core` (it rebuilds the jar) in `Transept`.
 If you already have the jar (`transept-core-<version>-jar-with-dependencies.jar`), you do not need
 Transept-core: run `make setup JAR=/path/to/the.jar` instead.
 
+### Sharing data with external services
+
+Review [external services and local files](docs/reference/external-services.md) before
+working with confidential or unpublished proteins. Requests start from explicit actions.
+Sequence submissions and UniParc checksum searches require authorization. Imported
+topologies, structures and alignments can be used offline.
+
 ### Optional BioLib support for DeepTMHMM
 
 The standard application does not require BioLib (`python -m pip install .` from the checkout).
@@ -134,6 +141,12 @@ environment. In **Add your own dataset**, open **Alignments** to generate, valid
 compare seed alignments. See [Generating seed alignments automatically](docs/tutorials/generating-seed-alignments.md)
 for the workflow and the optional Docker setup.
 
+The pinned install recipe targets Linux x86-64, including x86-64 WSL. On macOS and
+Linux ARM64, provide supported local executables on PATH or set the corresponding
+`TRANSEPT_ALIGNER_*` variable. The standard Docker image omits the optional binaries.
+Detached workers need POSIX process groups and file descriptors. Use WSL or a Linux
+container on Windows. See [platform guidance](docs/reference/seed-aligners.md#platforms-and-discovery).
+
 ### Your first run
 
 1. **Home** should say _Ready_, with the Java version and _1 dataset in 1 repository_ (the
@@ -158,6 +171,7 @@ page (for example `mafft`, `muscle5` and `tmaligner`).
 | `make setup` ends with _No jar found_ | Clone Transept-core next to Transept (step 1) and run `make setup` again, or pass a jar with `make setup JAR=/path/to/the.jar` |
 | `make setup` fails while building the jar | Check the network connection (Maven downloads the libraries of Transept core) and run `make core` |
 | Home: _Java was not found_ | Run `make setup` again, and start Transept with `make run` (it uses the Java of the environment) |
+| _This core JAR lacks ..._ | Check `java -jar lib/transept-core.jar run --help`. All launches need `--dataset-id`. Internal seeds also need `--internal-seeds-directory`. Select a compatible jar in Home settings or update the sibling core and run `make core`. |
 | Home: _The jar was not found at ..._ | Run `make setup JAR=...`, or set the path of the jar in the **Settings** of the home page |
 | Datasets: _... does not look like a data directory_ | Add a folder with `sequences/tmregions/`, such as the `GPCRdb` folder of the benchmark |
 | A dataset is _Not usable_ | **Datasets** shows what is wrong in its checklist |

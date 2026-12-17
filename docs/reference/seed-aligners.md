@@ -1,5 +1,40 @@
 # External seed aligners
 
+## Platforms and discovery
+
+The runtime is the system hosting Streamlit. The browser may be on a different machine.
+
+| Runtime | Pinned installation | Local executables and workers |
+| --- | --- | --- |
+| Linux x86-64 | `make plan-aligners` and `make install-aligners` | POSIX workers, with optional Linux `prlimit` |
+| Linux ARM64 | No pinned recipe | Supply compatible ARM64 builds and check each version |
+| macOS Intel or Apple Silicon | No pinned recipe | Supply compatible local builds. CPU counts fall back to the system count. |
+| WSL | Linux recipe on x86-64 | Use tools accessible inside the Linux distribution |
+| Windows native | No pinned recipe | Use WSL or Linux Docker for detached work |
+| Docker | No external tools in the standard image | Supply binaries inside the container for its architecture. The example below targets Linux AMD64. |
+
+Use the existing wizard adapters for local external seeds. A nonempty
+`TRANSEPT_ALIGNER_<TOOL_ID_IN_UPPERCASE>` overrides PATH. Use an absolute executable
+path, without flags. An invalid override is reported so the user can correct it.
+Only configure trusted executables. Opening the alignment controls probes local versions
+without sending sequences. Refresh after a change to a wrapper or its dependencies.
+
+- **Available** means the version probe matched a supported interface. Input checks
+  still apply. Missing tools do not disable other aligners.
+- **Not installed** means no executable was found or the override path is missing.
+- **Not executable** indicates a permission or executable format problem.
+- **Incompatible architecture** indicates an OS architecture error or a failed launch
+  with a recognized ELF machine mismatch. A missing recipe alone never causes this status.
+- **Compatibility unknown** means the probe failed, timed out or returned an unexpected
+  banner. Check the configured path and shared libraries. **Unsupported version** means
+  the version was recognized but falls outside the adapter's accepted range.
+
+Workers inherit locked file descriptors through `pass_fds` and use separate sessions
+and process groups for cancellation. Keep logs and lock files on writable mounted
+storage. A worker that loses its lock can be reported as interrupted. Check its log
+before retrying. CPU detection and file locking alone do not provide native Windows
+support for this process model.
+
 ## Executables and parameters
 
 The Linux x86-64 package file pins CLI builds from conda-forge and Bioconda.

@@ -44,6 +44,10 @@ The **Identify proteins using UniProt (recommended)** checkbox is on by default.
 sequences stay local during this lookup. A canonical sequence mismatch or an unresolved
 identifier leaves the FASTA sequence available for preparation.
 
+Read [what each provider receives](../reference/external-services.md) before sharing
+unpublished data. Sequence and checksum searches require a new authorization for each
+submission and manual retry. An MD5 checksum may identify a known sequence.
+
 Open **Identify unresolved proteins** to verify a manually supplied accession or entry name.
 You can also explicitly authorize a UniParc exact-sequence lookup or a BLASTp similarity search
 for selected proteins or all unresolved proteins. UniParc receives a sequence checksum.

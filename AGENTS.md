@@ -39,9 +39,25 @@ Transept core's `docs/reference/cli.md` and `docs/reference/outputs.md`.
 | `transept/repair.py` | The gaps inside helices of any alignment moved out, with the `repair` command |
 | `transept/spaces.py`, `parameter_space.py`, `parameter_form.py`, `configuration.py` | The Evolver parameter spaces read from the jar, and the form and strings of a configuration |
 | `transept/exports.py`, `superposition.py`, `structure_export.py`, `structure_chart.py` | Downloads in other formats, structures superposed by an alignment, for ChimeraX and PyMOL and in 3D |
+| `transept/wizard_view.py`, `wizard_layout.py`, `wizard_state.py`, `wizard_steps.py` | Custom datasets dashboard, navigation and step state restored from preparation files |
+| `transept/fasta_preparation.py`, `fasta_view.py`, `draft_revision.py` | FASTA validation, persistent drafts, snapshots and edits |
+| `transept/protein_identification.py`, `identification_jobs.py` | User-requested identification with UniProt, UniParc and BLAST, with results saved per protein |
+| `transept/topology_preparation.py`, `topology_predictions.py`, `topology_predictor.py`, `topology_jobs.py`, `topology_view.py` | Topology imports, optional DeepTMHMM adapters, detached jobs, sequence checks and review |
+| `transept/structure_providers.py`, `structure_mapping.py`, `structure_preparation.py`, `structure_jobs.py`, `structure_view.py` | Requested AlphaFold DB and RCSB searches, residue mapping, coverage compatibility, saved evidence and publication |
+| `transept/seed_aligners.py`, `seed_inputs.py`, `seed_jobs.py`, `seed_reports.py`, `seed_view.py`, `draft_seeds.py` | Local aligner discovery, input preparation, detached workers, evaluation, review and validated seed snapshots |
+| `transept/dataset_identity.py`, `content_cache.py` | Persistent dataset UUIDs, revision matching, file digests and atomic report publication |
+| `transept/disclosure.py` | Provider notices and submission-specific authorization in the wizard and results |
+| `transept/platform_support.py` | CPU availability and file locks for local workers |
 | `transept/home_panel.py`, `branding.py` | What the home page shows, and the logo |
 
 ## Rules
+
+- Restore drafts and worker state from files under `.staging/.fasta-preparations/`. Keep managed
+  UUIDs in the repository's `.dataset-ids/` and external ones under `runs/dataset-identities/`.
+- Check the configured jar's `run --help` before creating a run or series. Keep the dataset UUID
+  and prepared seed directory when required. Test changes to the revision format against the jar.
+- Read per-protein mapping coverage through `structure_mapping.structural_coverage`. The aligned
+  pair objective has its own meaning.
 
 - The state of a run comes only from files: `metadata.json` (written last by the tool) means
   finished, `error.json` failed; `runs/jobs/<dataset>/<run-id>/` holds the PID, the log and the
@@ -65,6 +81,11 @@ Transept core's `docs/reference/cli.md` and `docs/reference/outputs.md`.
 - Work on a branch started from `develop` and merge it through a pull request into `develop`; only
   the maintainers bring `develop` into `main`. Assistants push or open pull requests only when
   asked.
+- Keep provider notices beside the action that sends data. Use `disclosure.authorize` for
+  sequence and checksum requests, including manual retries. Never restore consent from a
+  previous job. Test with mocked transports and temporary synthetic drafts.
+- Check worker support before creating job files. Probe aligners independently of the
+  platform of the optional installer. Preserve PATH and `TRANSEPT_ALIGNER_*` overrides.
 - GPCRdb, UniProt and AlphaFold DB are contacted only when the user presses a button, never on
   page load.
 - Code, comments and documentation in English.

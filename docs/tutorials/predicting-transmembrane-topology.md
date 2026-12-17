@@ -63,6 +63,9 @@ are the IDs expected in downloaded or uploaded predictions.
    sequence transfer and press **Predict transmembrane topology**. Review the job details,
    refresh the status, review the predicted helices and save the topology preparation.
 
+A manual retry of a remote prediction needs fresh authorization. A cancellation request
+cannot recall an uploaded FASTA. See [external services](../reference/external-services.md).
+
 ### Optional persistent configuration
 
 Prefer an OS secret manager. Alternatively, on a trusted single-user Linux host, store the

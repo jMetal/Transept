@@ -17,6 +17,10 @@ and its validated topology as the reference for every candidate.
 Choose a method per protein. You can mix sources and request structures for missing
 proteins, the entire cohort, or a selected subset.
 
+Review [external processing and cancellation](../reference/external-services.md).
+Check the targets and thresholds before authorizing an RCSB sequence search. A manual
+retry uses its own authorization, independent of the current search controls.
+
 - **Retrieve from AlphaFold DB** uses verified UniProt accessions from the identification
   step. Review available predictions and their versions. An accession is a starting point
   for discovery. The validator still checks the original sequence and actual coordinates.
@@ -49,6 +53,12 @@ Inspect individual residue positions and helix coverage using the detail control
 For applicable predictions, pLDDT estimates local confidence in the model. It does
 not measure agreement with an experimental structure. Request AlphaFold PAE separately
 if the candidate advertises a downloadable file.
+
+Results and structural validation read the per-protein `coverage` field in `metadata.json`.
+Older results with only `structuralCoverage` remain readable. If the two values disagree,
+Transept logs a warning and uses `coverage`, including zero. Missing coverage appears
+blank in Results and cannot verify a new preparation. The aligned-pair coverage
+objective and TM coverage are separate measures.
 
 ## 4. Generate, verify, and publish
 

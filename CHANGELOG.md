@@ -6,6 +6,18 @@ All notable changes to Transept are recorded here. The format follows
 
 ## [Unreleased]
 
+- Describe external data transfers beside provider controls. Require fresh authorization
+  for sequence and checksum retries, and check cancellation between provider requests.
+- Explain optional installer limits separately from per-tool executable checks. Report
+  unavailable process facilities before starting detached jobs.
+
+- Check the selected core's run options before creating jobs or series. Explain missing options
+  and how to select a compatible build.
+- Let the wizard load on systems without CPU affinity support. Respect Linux process affinity
+  when available and fall back to the system CPU count, with a minimum of one.
+- Prefer per-protein `coverage` in Results and structural preparation. Read the historical
+  `structuralCoverage` alias when needed.
+
 - Generate external seeds in the custom dataset wizard with Kalign, MAFFT, MUSCLE5,
   ClustalW, FoldMason, US-align, mTM-align and MUSTANG. Compare validated alignments,
   preserve variants with provenance, and publish compatible seeds for New run.

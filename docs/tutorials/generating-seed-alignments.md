@@ -33,6 +33,12 @@ Transept, for example `TRANSEPT_ALIGNER_USALIGN=/opt/usalign/bin/USalign make ru
 Use [the configuration reference](../reference/seed-aligners.md) for executable names,
 supported versions, Docker installation and upstream documentation.
 
+On Linux ARM64 or macOS, omit the Linux x86-64 installation commands. Provide your
+own compatible executables. In Docker, configure tools inside the container. On
+Windows, use WSL or Linux Docker for detached jobs. Check the runtime shown in
+**Alignments** and the [per-tool diagnostics](../reference/seed-aligners.md).
+You can use a single available aligner even if the others are missing.
+
 ## 2. Select the aligners
 
 Open **Add your own dataset**, choose **Edit** for your preparation and open **Alignments**.

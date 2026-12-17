@@ -23,6 +23,26 @@ Before publishing a score report or confirming the association of a dataset UUID
 revision, Transept hashes the relevant files again. The GUI records the JAR digest with the run
 request. The engine records its build and configuration together with the dataset revision.
 
+## Core compatibility and revision matching
+
+Before writing a job or series, Transept reads `run --help` with a ten-second timeout.
+A run uses `--dataset-id` and requests `--internal-seeds-directory` only for internal seeds.
+Each process caches up to eight successful help queries by JAR path, SHA-256 and Java
+installation. Replacing the engine with a different build triggers a new query.
+If a required option is missing, choose a compatible JAR in Home settings and try again.
+
+For `transept-dataset-v1`, the engine hashes the original bytes of the topology, reference,
+matrices, indices and PDBs. An absent file has the marker `-`. An empty file has the
+SHA-256 of zero bytes. Roles are sorted by UTF-16 code units without Unicode normalization.
+The digest starts with the format name and a newline. Each entry contributes the lowercase
+hexadecimal UTF-8 bytes of the role, a tab, the file hash or marker, and a newline.
+
+The CLI has no standalone revision command. With a JDK and a configured JAR,
+`tests/test_options_drift.py` calls the engine's package-private revision reader from a
+temporary Java source file. It compares the file map and digest on synthetic inputs
+without launching a search. If that internal API changes, review the probe and the
+format before changing Python's matching logic.
+
 ## Background reports
 
 Saved objectives and alignments can be explored independently of the baseline and reference
