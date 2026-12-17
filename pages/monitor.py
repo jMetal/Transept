@@ -10,6 +10,9 @@ from transept.series import SeriesState
 st.title("Monitor")
 
 
+UNCHANGED_IS_COMMON = "This is common during a search, and they may improve again."
+
+
 def member_table(members: list[series.Member]) -> pd.DataFrame:
     """One row per run of a series, with its progress and its best values."""
     rows = []
@@ -92,7 +95,7 @@ def show_series(chosen: series.Series, members: list[series.Member]) -> None:
         + (f" {stopped} run(s) did not finish and are not shown." if stopped else "")
     )
     if current == SeriesState.RUNNING:
-        suggest_stopping_series(active)
+        notify_unchanged_series(active)
         series_controls(chosen)
     if current == SeriesState.FINISHED:
         st.success("Every run has finished.")
@@ -124,27 +127,24 @@ def idle_generations(run: runs.Run) -> int:
     return convergence.generations_without_improvement(runs.progress(run), size)
 
 
-def suggest_stopping_series(active: list[series.Member]) -> None:
-    """Says how many of the runs in progress seem to have stopped improving."""
+def notify_unchanged_series(active: list[series.Member]) -> None:
+    """Says in how many of the runs in progress the best values have not changed lately."""
     patience = settings.load_settings().patience
     idle = sum(idle_generations(member.run) >= patience for member in active)
     if idle:
-        st.info(
-            f"{idle} of the {len(active)} runs in progress have not improved their best values for "
-            f"{patience} generations or more.",
-            icon=":material/trending_flat:",
+        st.caption(
+            f"No change in the best values during the last {patience} generations or more in "
+            f"{idle} of the {len(active)} runs in progress. {UNCHANGED_IS_COMMON}"
         )
 
 
-def suggest_stopping(run: runs.Run) -> None:
-    """Says that a run seems to have stopped improving, without stopping it."""
-    patience = settings.load_settings().patience
+def notify_unchanged(run: runs.Run) -> None:
+    """Says that the best values of a run have not changed lately, without advising anything."""
     idle = idle_generations(run)
-    if idle >= patience and not runner.stop_requested(run.results):
-        st.info(
-            f"The best values have not improved for {idle} generations (notice after {patience}). "
-            "You can stop now and keep the results. The rest of the front may still be improving.",
-            icon=":material/trending_flat:",
+    if idle >= settings.load_settings().patience and not runner.stop_requested(run.results):
+        st.caption(
+            f"No change in the best values during the last {idle} generations. "
+            f"{UNCHANGED_IS_COMMON}"
         )
 
 
@@ -229,7 +229,7 @@ def run_controls(run: runs.Run) -> None:
 
 def show_outcome(run: runs.Run, state: RunState) -> None:
     if state == RunState.RUNNING:
-        suggest_stopping(run)
+        notify_unchanged(run)
         run_controls(run)
     elif state == RunState.FINISHED and runs.stopped_by_user(run):
         st.success("The run was stopped at your request and kept its results.")

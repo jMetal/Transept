@@ -54,7 +54,7 @@ def expert_mode_toggle(current: settings.Settings) -> bool:
 
 
 def patience_input() -> int:
-    """Shows how many generations without improvement trigger the notice of Monitor; it is kept."""
+    """Shows how many generations without changes trigger the notice of Monitor; it is kept."""
 
     def save() -> None:
         chosen = replace(settings.load_settings(), patience=int(st.session_state[PATIENCE]))
@@ -63,15 +63,14 @@ def patience_input() -> int:
     st.session_state[PATIENCE] = settings.load_settings().patience
     return int(
         st.number_input(
-            "Generations without improvement before suggesting to stop",
+            "Notify after this many generations without changes",
             min_value=1,
             step=5,
             key=PATIENCE,
             on_change=save,
-            help="Monitor tells you when the best value of no objective has improved for this many "
-            "generations. It never stops a run by itself, and it goes away if one improves again. "
-            "The best values often stay still for a while before improving: raise it to be told "
-            "later.",
+            help="Monitor says when the best value of no objective has improved for this many "
+            "generations. It is only information: the best values often stay still for a while and "
+            "then improve, and the notice goes away when one does.",
         )
     )
 

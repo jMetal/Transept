@@ -73,7 +73,7 @@ class Settings:
         repositories: The repositories the user added; the examples are always available too.
         expert_mode: Whether every algorithm and formulation is offered, or only the recommended
             ones.
-        patience: Generations without improvement before Monitor suggests stopping a run.
+        patience: Generations without improvement before Monitor says so.
     """
 
     jar: str
