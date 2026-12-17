@@ -103,3 +103,71 @@ def test_should_know_the_objectives_each_algorithm_accepts():
         assert (algorithm["parameterSpace"] is not None) == spaces.is_configurable(
             algorithm["name"]
         ), algorithm["name"]
+
+
+def test_installed_core_accepts_both_launch_options():
+    request = runner.RunRequest(dataset="toy", seeds=("internal",), run_id="example", seed=1)
+    assert runner.check_core(request, JAR) != "-"
+
+
+def test_dataset_revision_matches_installed_core(tmp_path):
+    """Call the package-private reader in the JAR without starting an experiment."""
+    import shutil
+
+    from transept import dataset_identity, datasets
+
+    if not shutil.which("javac"):
+        pytest.skip("The Java source launcher requires a JDK")
+    topology = datasets.topology_file(tmp_path, "toy")
+    topology.parent.mkdir(parents=True)
+    identifiers = ["ascii", "café", "p\ue000", "p\U00010000"]
+    topology.write_bytes("".join(f">{p} | note\r\nAC\r\nMM\r\n" for p in identifiers).encode())
+    folder = tmp_path / "distances" / "toy"
+    folder.mkdir(parents=True)
+    matrix = folder / "ascii_D.csv"
+    matrix.write_bytes(b"0,3\n3,0\n")
+    (folder / "ascii_idx.csv").write_bytes(b"1\n2\n")
+    model = datasets.structure_model_file(tmp_path, "toy", "café")
+    model.parent.mkdir(parents=True)
+    model.touch()
+    reference = datasets.reference_file(tmp_path, "toy")
+    reference.parent.mkdir()
+    reference.write_bytes(b">ascii\nAC\n")
+    source = tmp_path / "RevisionProbe.java"
+    source.write_text("""
+import java.nio.file.Path;
+import java.util.List;
+import org.transept.algorithm.AlgorithmConfiguration;
+import org.transept.io.ThreeLineTopologyReader;
+import org.transept.model.ProteinSet;
+import org.transept.run.DatasetRevision;
+import org.transept.run.RunConfiguration;
+import org.transept.structure.MappingPolicy;
+
+class RevisionProbe {
+    public static void main(String[] args) throws Exception {
+        Path root = Path.of(args[0]);
+        var config = new RunConfiguration(root, "toy", List.of("left"), root.resolve("unused"),
+            1L, AlgorithmConfiguration.withDefaults(100, 10, 1), MappingPolicy.VERIFIED, 15f, 10);
+        var proteins = new ThreeLineTopologyReader().read(config.topologyFile());
+        var read = DatasetRevision.class.getDeclaredMethod(
+            "read", RunConfiguration.class, ProteinSet.class);
+        read.setAccessible(true);
+        var revision = (DatasetRevision) read.invoke(null, config, proteins);
+        System.out.println(revision.sha256());
+        revision.files().forEach((role, value) -> System.out.println(role + "\\t" + value));
+    }
+}
+""", encoding="utf-8")
+    output = subprocess.run(
+        [settings.java_command(), "-cp", str(Path(JAR).resolve()), str(source), str(tmp_path)],
+        check=True, capture_output=True, encoding="utf-8", timeout=20, cwd=tmp_path,
+    )
+    digest, *entries = output.stdout.splitlines()
+    files = dict(line.split("\t") for line in entries)
+    revision = {"format": "transept-dataset-v1", "sha256": digest, "files": files}
+    assert dataset_identity.revision_digest(files) == digest
+    assert dataset_identity.revision_matches(tmp_path, "toy", revision)
+    matrix.write_bytes(b"0,4\n4,0\n")
+    assert not dataset_identity.revision_matches(tmp_path, "toy", revision)
+    assert not (tmp_path / "unused").exists()

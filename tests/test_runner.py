@@ -120,9 +120,11 @@ class TestLaunch:
         """Replaces the tool by a Python process that sleeps for the given seconds."""
 
         def fake_command(request, jar, data_root, runs_root, dataset_id=None):
+            jar = Path(jar).name
             return [sys.executable, "-c", f"import time; print('started'); time.sleep({jar})"]
 
         monkeypatch.setattr(runner, "command", fake_command)
+        monkeypatch.setattr(runner, "check_core", lambda *_: "mock-digest")
 
     def test_should_save_the_request_and_follow_the_process(self, tmp_path: Path, fake_tool):
         # Act
@@ -189,3 +191,81 @@ def test_should_read_requests_saved_by_earlier_versions(tmp_path: Path):
 
     # Assert
     assert request.run_id == "old"
+
+
+class TestCoreCapabilities:
+    @pytest.fixture
+    def jar(self, tmp_path):
+        path = tmp_path / "core.jar"
+        path.write_bytes(b"v1")
+        return path
+
+    def test_only_checks_requested_options_and_rechecks_replacement(self, jar, monkeypatch):
+        from subprocess import CompletedProcess
+
+        calls = []
+
+        def probe(args, **kwargs):
+            calls.append(args)
+            assert args[-2:] == ["run", "--help"]
+            assert kwargs["timeout"] == runner.HELP_TIMEOUT
+            options = "--dataset-id=<id>"
+            if jar.read_bytes() == b"v2":
+                options += " [--internal-seeds-directory=<path>]"
+            return CompletedProcess(args, 0, options)
+
+        monkeypatch.setattr(runner.subprocess, "run", probe)
+        internal = replace(REQUEST, seeds=("internal",))
+        runner.check_core(REQUEST, str(jar))
+        with pytest.raises(OSError, match="--internal-seeds-directory.*make core"):
+            runner.check_core(internal, str(jar))
+        assert len(calls) == 1
+        replacement = jar.with_suffix(".new")
+        replacement.write_bytes(b"v2")
+        replacement.replace(jar)
+        runner.check_core(internal, str(jar))
+        assert len(calls) == 2
+
+    @pytest.mark.parametrize(
+        "answer, message",
+        [
+            ((0, "--dataset-id-extra --seeds", ""), "--dataset-id for run"),
+            ((1, "", "Invalid or corrupt jarfile"), "corrupt jarfile"),
+            ((2, "", "Unknown command"), "Unknown command"),
+            ((0, "", ""), "No run options"),
+            (FileNotFoundError(), "Cannot start Java"),
+            (runner.subprocess.TimeoutExpired("java", 10), "timed out"),
+        ],
+    )
+    def test_blocks_before_creating_a_job(self, jar, tmp_path, monkeypatch, answer, message):
+        def probe(args, **kwargs):
+            if isinstance(answer, Exception):
+                raise answer
+            return runner.subprocess.CompletedProcess(args, *answer)
+
+        monkeypatch.setattr(runner.subprocess, "run", probe)
+        monkeypatch.setattr(runner.subprocess, "Popen", lambda *a, **k: pytest.fail("launch"))
+        with pytest.raises(OSError, match=message):
+            runner.launch(REQUEST, str(jar), "/data", tmp_path)
+        assert not (tmp_path / "jobs").exists()
+        assert not (tmp_path / "dataset-identities").exists()
+
+    def test_rejects_a_jar_changed_during_help(self, jar, monkeypatch):
+        def probe(args, **kwargs):
+            jar.write_bytes(b"replacement")
+            return runner.subprocess.CompletedProcess(args, 0, "--dataset-id")
+
+        monkeypatch.setattr(runner.subprocess, "run", probe)
+        with pytest.raises(OSError, match="changed"):
+            runner.check_core(REQUEST, str(jar))
+
+    def test_replacement_after_probe_blocks_launch(self, jar, tmp_path, monkeypatch):
+        def build(*args):
+            jar.write_bytes(b"another build")
+            return []
+
+        monkeypatch.setattr(runner, "check_core", lambda *_: "mock-digest")
+        monkeypatch.setattr(runner, "command", build)
+        with pytest.raises(OSError, match="changed while preparing"):
+            runner.launch(REQUEST, str(jar), "/data", tmp_path)
+        assert not (tmp_path / "jobs").exists()

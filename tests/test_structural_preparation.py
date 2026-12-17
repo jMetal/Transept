@@ -232,7 +232,7 @@ def test_publication_keeps_uuid_and_original_provenance(draft, monkeypatch):
                     "protein": key,
                     "status": "NUMBERED",
                     "identity": 1,
-                    "structuralCoverage": 1,
+                    "coverage": 1,
                     "tmStructuralCoverage": 1,
                 }
                 for key in ("one", "two")
@@ -247,3 +247,39 @@ def test_publication_keeps_uuid_and_original_provenance(draft, monkeypatch):
     assert (repository / "structure_provenance/specimen/original/one.pdb").read_text() == _pdb()
     assert datasets.topology_file(repository, "specimen").exists()
     assert Path(bundle).exists()
+
+
+@pytest.mark.parametrize(
+    "record, expected, conflict",
+    [
+        ({"coverage": 0.4}, 0.4, False),
+        ({"structuralCoverage": 0.6}, 0.6, False),
+        ({"coverage": 0.5, "structuralCoverage": 0.5}, 0.5, False),
+        ({}, None, False),
+        ({"coverage": 0}, 0, False),
+        ({"coverage": 0, "structuralCoverage": 1}, 0, True),
+    ],
+)
+def test_mapping_coverage_contract(record, expected, conflict, caplog):
+    assert structure_mapping.structural_coverage(record) == expected
+    assert ("Conflicting coverage" in caplog.text) == conflict
+
+
+def test_verification_accepts_canonical_only_and_reports_missing_coverage():
+    item = {"protein": "p", "status": "NUMBERED", "identity": 1, "tmStructuralCoverage": 1}
+    evidence = {"p": {"coverage": 0.8, "tmCoverage": 1}}
+    structures._verify_core_mappings({"structures": [dict(item, coverage=0.8)]}, evidence)
+    with pytest.raises(ValueError, match="Java did not verify"):
+        structures._verify_core_mappings({"structures": [item]}, evidence)
+
+
+def test_cancelled_structure_job_needs_new_permission_for_retry(draft, monkeypatch):
+    root, _ = draft
+    monkeypatch.setattr(jobs.subprocess, "Popen", lambda *args, **kwargs: _Ended())
+    monkeypatch.setattr(jobs, "_remote", lambda *_: pytest.fail("cancelled RCSB request"))
+    jobs.start(root, "rcsb", ["one"], {"authorized": True, "identity": 1.0})
+    jobs.cancel(root, jobs.status(root)["id"])
+    jobs.process(root)
+    assert jobs.status(root)["status"] == "cancelled"
+    with pytest.raises(PermissionError):
+        jobs.retry(root)

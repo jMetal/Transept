@@ -110,3 +110,21 @@ def test_should_publish_complete_reports_for_concurrent_requests(tmp_path):
     assert all(successes)
     assert report.read_text() == "valid"
     assert list(report.parent.glob("*.csv")) == [report]
+
+
+def test_revision_vector_in_java_string_order():
+    import hashlib
+
+    # U+10000 starts with D800 in UTF-16, before U+E000 despite its larger code point.
+    files = {"pdb/\ue000": "-", "pdb/\U00010000": hashlib.sha256(b"").hexdigest()}
+    payload = (
+        b"transept-dataset-v1\n"
+        b"7064622ff0908080\te3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n"
+        b"7064622fee8080\t-\n"
+    )
+    expected = hashlib.sha256(payload).hexdigest()
+    assert dataset_identity.revision_digest(files) == expected
+    assert dataset_identity.revision_digest(dict(reversed(files.items()))) == expected
+    assert dataset_identity.revision_digest({"pdb/é": "-"}) != dataset_identity.revision_digest(
+        {"pdb/e\u0301": "-"}
+    )

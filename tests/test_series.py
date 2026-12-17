@@ -22,6 +22,7 @@ def fake_tool(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     STOP file appears, as the tool does."""
 
     def fake_command(request, jar, data_root, runs_root, dataset_id=None):
+        jar = Path(jar).name
         results = runner.run_directory(runs_root, request.dataset, request.run_id)
         code = (
             "import pathlib, time\n"
@@ -36,6 +37,7 @@ def fake_tool(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
         return [sys.executable, "-c", code]
 
     monkeypatch.setattr(runner, "command", fake_command)
+    monkeypatch.setattr(runner, "check_core", lambda *_: "mock-digest")
 
 
 def make(tmp_path: Path, count: int = 3, parallel: int = 2, jar: str = "0") -> series.Series:
@@ -169,9 +171,24 @@ class TestLaunch:
             series.launch(REQUEST, 3, 1, "/t.jar", "/data", tmp_path)
         assert not series.series_directory(tmp_path, "toy", "s").exists()
 
-    def test_should_survive_as_a_process_of_its_own(self, tmp_path: Path):
-        # Act: the real process; the jar does not exist, so its runs fail at once
-        chosen = series.launch(REQUEST, 2, 1, "/no.jar", "/data", tmp_path)
+    def test_should_reject_missing_core_before_creating_series(self, tmp_path):
+        with pytest.raises(FileNotFoundError, match="JAR not found"):
+            series.launch(REQUEST, 2, 1, str(tmp_path / "missing.jar"), "/data", tmp_path)
+        assert not series.series_directory(tmp_path, "toy", "s").exists()
+
+    def test_should_survive_as_a_process_of_its_own(self, tmp_path: Path, monkeypatch):
+        # The fake Java accepts the probe and fails both runs without starting an engine.
+        java = tmp_path / "bin" / "java"
+        java.parent.mkdir()
+        java.write_text(
+            '#!/bin/sh\nif [ "$4" = "--help" ]; then\n'
+            'echo "--dataset-id --internal-seeds-directory"\nexit 0\nfi\nexit 1\n'
+        )
+        java.chmod(0o755)
+        monkeypatch.setenv("JAVA_HOME", str(tmp_path))
+        jar = tmp_path / "fake.jar"
+        jar.touch()
+        chosen = series.launch(REQUEST, 2, 1, str(jar), "/data", tmp_path)
 
         # Assert
         assert runner.read_pid(chosen.directory) is not None
