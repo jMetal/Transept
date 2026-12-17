@@ -9,7 +9,7 @@ sequence checksum can also disclose which protein you are studying.
 | --- | --- | --- |
 | Retrieve sequences, look up FASTA identifiers, verify or replace an accession | UniProtKB | Accession, isoform or entry name and requested record fields. Transept checks the original sequence locally. |
 | Get them in Add dataset | UniProtKB and AlphaFold DB | Protein identifiers, then accessions and model file requests |
-| Start exact search | UniParc | MD5 checksum of each selected full sequence and query parameters. The returned residues are compared locally. |
+| Start exact search | UniParc and UniProtKB | MD5 checksum of each selected full sequence and query parameters to UniParc; candidate accessions are subsequently queried in UniProtKB to verify the current full sequence locally. |
 | Start BLASTp | EMBL-EBI | Full selected amino acid sequences without FASTA headers, email and search settings. Polling and result downloads use a job ID. |
 | Predict transmembrane topology with BioLib | BioLib DeepTMHMM | FASTA with full sequences and internal identifiers, submitted in batches with account authentication and the configured app release. Resuming or requesting cancellation uses a job ID. |
 | Retrieve AlphaFold DB models or PAE | AlphaFold DB | Verified accession or model-specific file request, including the selected predicted error file when requested |

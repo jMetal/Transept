@@ -6,6 +6,8 @@ All notable changes to Transept are recorded here. The format follows
 
 ## [Unreleased]
 
+- Verify live UniProtKB matches after exact UniParc searches, automatically accept only a unique fully verified accession, and review ambiguous proteins in a compact dialog without blocking topology or researcher-provided PDB files.
+
 - Preserve compatibility with historical `structuralCoverage` metadata while consuming
   canonical `coverage` and separate `tmStructuralCoverage` from updated Transept core builds.
 - Describe external data transfers beside provider controls. Require fresh authorization

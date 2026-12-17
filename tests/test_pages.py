@@ -1095,6 +1095,34 @@ class TestAddDataset:
         next(b for b in app.button if b.label == "Start exact search").click().run()
         assert started == [{"authorized": True, "email": ""}]
 
+    def test_ambiguous_uniprot_candidates_have_a_compact_review_action(
+        self, configured
+    ):
+        from transept import fasta_preparation, identification_jobs
+
+        root = fasta_preparation.create(
+            "resolve_fasta", "raw.fasta", b">p1\nACD\n>p2\nACDE", True
+        )
+        evidence = identification_jobs.results(root)
+        evidence["p1"] = {
+            "status": "AMBIGUOUS",
+            "provider": "UniParc + UniProtKB",
+            "candidates": [
+                {"accession": "P07550", "verified": True,
+                 "verifiedAccession": "P07550", "verificationStatus": "Current exact match"},
+                {"accession": "Q9BT38", "verified": True,
+                 "verifiedAccession": "Q9BT38", "verificationStatus": "Current exact match"},
+            ],
+        }
+        fasta_preparation.write(root / "identification.json", evidence)
+        app = self._open_wizard(root.name, 0)
+        sequence_tabs = next(
+            group for group in app.button_group if group.label == "Sequence preparation"
+        )
+        sequence_tabs.set_value("UniProt identification").run()
+        assert not app.exception
+        assert any(b.label == "Review candidates" for b in app.button)
+
     def test_topology_upload_review_save_and_resume(self, configured, uploads, monkeypatch):
         from transept import fasta_preparation as fasta
         from transept import topology_jobs as jobs

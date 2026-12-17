@@ -216,10 +216,11 @@ def test_versioned_archive_accession_requires_current_record_verification(monkey
         ),
     )
     evidence = service.exact("ACD", authorized=True)
-    assert evidence["status"] == service.Status.UNRESOLVED
-    assert evidence["candidates"] == [
-        {"accession": "Q9BT38", "exact": False, "archiveReferences": ["Q9BT38.1"]}
-    ]
+    assert evidence["status"] == service.Status.AMBIGUOUS
+    assert evidence["accession"] is None
+    assert evidence["candidates"][0]["accession"] == "Q9BT38"
+    assert evidence["candidates"][0]["archiveReferences"] == ["Q9BT38.1"]
+    assert not evidence["candidates"][0]["verified"]
 
 
 def test_throttled_read_retries_after_provider_delay(monkeypatch):
@@ -297,3 +298,108 @@ def test_blast_requires_permission_and_sends_only_query_fields(monkeypatch):
     assert sent[0]["sequence"] == ["ACD"]
     assert sent[0]["email"] == ["author@example.org"]
     assert set(sent[0]) == {*service.BLAST_PARAMETERS, "sequence", "email"}
+
+
+def _archive_request(accessions, sequence="ACD", link=""):
+    return (
+        json.dumps({"results": [{
+            "uniParcId": "UPI123", "sequence": {"value": sequence},
+            "uniProtKBAccessions": accessions,
+        }]}).encode(),
+        {"link": link},
+    )
+
+
+def _live_record(accession, sequence="ACD", reviewed=True, organism="Homo sapiens"):
+    return {
+        "primaryAccession": accession,
+        "sequence": {"value": sequence},
+        "entryType": (
+            "UniProtKB reviewed (Swiss-Prot)" if reviewed
+            else "UniProtKB unreviewed (TrEMBL)"
+        ),
+        "proteinDescription": {"recommendedName": {"fullName": {"value": "Example protein"}}},
+        "organism": {"scientificName": organism},
+    }
+
+
+def test_unique_current_exact_match_is_selected_without_researcher_intervention(monkeypatch):
+    monkeypatch.setattr(uniprot_import, "request", lambda url: _archive_request(["P07550"]))
+    monkeypatch.setattr(
+        uniprot_import, "identification_record",
+        lambda identifier: (_live_record("P07550"), "2026_04"),
+    )
+    found = service.exact("ACD", authorized=True)
+    assert found["status"] == service.Status.EXACT_MATCH
+    assert found["accession"] == "P07550"
+    assert found["selectionMethod"] == "unique-current-exact"
+    assert found["candidates"][0]["verified"] is True
+
+
+def test_archival_candidate_with_changed_current_sequence_is_not_accepted(monkeypatch):
+    monkeypatch.setattr(uniprot_import, "request", lambda url: _archive_request(["P07550"]))
+    monkeypatch.setattr(
+        uniprot_import, "identification_record",
+        lambda identifier: (_live_record("P07550", sequence="ACA"), "2026_04"),
+    )
+    found = service.exact("ACD", authorized=True)
+    assert found["status"] == service.Status.UNRESOLVED
+    assert found["accession"] is None
+    assert not found["candidates"][0]["verified"]
+
+
+def test_two_live_exact_candidates_remain_ambiguous_even_if_one_is_reviewed(monkeypatch):
+    monkeypatch.setattr(
+        uniprot_import, "request", lambda url: _archive_request(["Q9BT38", "P07550"])
+    )
+    monkeypatch.setattr(
+        uniprot_import, "identification_record",
+        lambda identifier: (_live_record(identifier, reviewed=identifier == "P07550"), "2026_04"),
+    )
+    found = service.exact("ACD", authorized=True)
+    assert found["status"] == service.Status.AMBIGUOUS
+    assert found["accession"] is None
+    assert [c["accession"] for c in found["candidates"]] == ["P07550", "Q9BT38"]
+
+
+def test_partial_provider_results_never_auto_select_candidate(monkeypatch):
+    monkeypatch.setattr(
+        uniprot_import, "request",
+        lambda url: _archive_request(["P07550"], link='<https://example.org>; rel="next"'),
+    )
+    monkeypatch.setattr(
+        uniprot_import, "identification_record",
+        lambda identifier: (_live_record(identifier), "2026_04"),
+    )
+    found = service.exact("ACD", authorized=True)
+    assert found["status"] == service.Status.AMBIGUOUS
+    assert found["accession"] is None
+    assert found["verificationComplete"] is False
+
+
+def test_historical_exact_flag_cannot_be_confirmed_as_live_identity(draft):
+    found = jobs.results(draft)
+    found["custom"] = {
+        "status": service.Status.AMBIGUOUS,
+        "provider": "UniParc",
+        "candidates": [{"accession": "P07550", "exact": True}],
+    }
+    fasta.write(draft / jobs.EVIDENCE, found)
+    with pytest.raises(ValueError, match="live UniProtKB"):
+        jobs.select_candidate(draft, "custom", "P07550")
+
+
+def test_confirmed_current_exact_candidate_is_persisted(draft):
+    found = jobs.results(draft)
+    found["custom"] = {
+        "status": service.Status.AMBIGUOUS,
+        "provider": "UniParc + UniProtKB",
+        "candidates": [
+            {"accession": "P07550", "exact": True, "verified": True,
+             "verifiedAccession": "P07550", "verificationStatus": "Current exact match"},
+        ],
+    }
+    fasta.write(draft / jobs.EVIDENCE, found)
+    jobs.select_candidate(draft, "custom", "P07550")
+    assert jobs.results(draft)["custom"]["accession"] == "P07550"
+    assert jobs.results(draft)["custom"]["selectedByResearcher"] is True

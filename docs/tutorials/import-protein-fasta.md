@@ -53,9 +53,15 @@ You can also explicitly authorize a UniParc exact-sequence lookup or a BLASTp si
 for selected proteins or all unresolved proteins. UniParc receives a sequence checksum.
 EMBL-EBI BLASTp receives the selected amino acid sequences and the contact email you enter.
 Searches take time when the provider queues a request. Use **Refresh identification** to see
-progress and **Retry unfinished or failed identifications** if needed. An archived version may
-require a fresh record check. When several verified exact candidates remain, choose the identity
-using your knowledge of the sample.
+progress and **Retry unfinished or failed identifications** if needed. An archived version requires a fresh UniProtKB record check: after an authorized UniParc
+checksum search, candidate accessions are looked up in UniProtKB. If exactly one current
+accession matches the complete uploaded sequence and verification is complete, it is selected
+automatically. When several current exact candidates remain, use **Review candidates** to open
+the identification dialog. Verified candidates are displayed first, with reviewed entries
+preferred only for ordering; reviewed status is not evidence of organism or sample provenance.
+You may confirm one current exact accession or verify another identifier. If no accession
+can be confirmed, leave the FASTA unresolved and continue: topology prediction and uploading
+your own PDB/mmCIF do not require UniProt identification.
 
 Use **Continue without identifying unresolved proteins** when identification is unnecessary.
 Save the inclusion choices and download **FASTA for topology**. It uses the selected original

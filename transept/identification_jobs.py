@@ -51,7 +51,20 @@ def job_of(root: Path) -> dict:
 
 def results(root: Path) -> dict:
     path = root / EVIDENCE
-    return preparation.read(path) if path.is_file() else {}
+    evidence = preparation.read(path) if path.is_file() else {}
+    # Old UniParc-only exact flags did not verify the active UniProtKB record.
+    # Never feed a legacy archival-only identity to AlphaFold DB as verified.
+    for item in evidence.values():
+        if item.get("provider") == "UniParc" and item.get("status") in {
+            service.Status.EXACT_MATCH, service.Status.ISOFORM_MATCH
+        }:
+            item["accession"] = None
+            item["status"] = service.Status.UNRESOLVED
+            item["message"] = (
+                "This legacy UniParc identity needs current UniProtKB verification. "
+                "Run the exact search again or verify an accession manually."
+            )
+    return evidence
 
 
 def save_selection(root: Path, included: list[str], identify: bool) -> None:
@@ -169,21 +182,37 @@ def _persist_result(root: Path, key: str, current: dict) -> None:
 
 
 def select_candidate(root: Path, key: str, accession: str) -> None:
-    """Accept one locally verified exact candidate from an ambiguous search."""
+    """Accept a current exact candidate while retaining the original search evidence."""
     with (root / LOCK).open("a") as lock:
         if not _lock(lock):
             raise ValueError("Wait for the running identification job.")
         evidence = results(root)[key]
-        if not any(
-            candidate["accession"] == accession and candidate["exact"]
-            for candidate in evidence.get("candidates", [])
-        ):
-            raise ValueError("Only a full exact match can be selected as an identity.")
-        evidence["accession"] = accession
+        proteins = {
+            item["internal_id"]: item
+            for item in preparation.read(root / "preparation.json")["proteins"]
+        }
+        original_digest = proteins[key]["sha256"]
+        if evidence.get("sequenceSha256") not in (None, original_digest):
+            raise ValueError("FASTA sequence has changed; search again.")
+        candidate = next(
+            (
+                item for item in evidence.get("candidates", [])
+                if item.get("accession") == accession
+                and item.get("verified") is True
+                and item.get("verificationStatus") == "Current exact match"
+                and item.get("verifiedAccession")
+            ),
+            None,
+        )
+        if candidate is None:
+            raise ValueError("Only a live UniProtKB exact-sequence match can be accepted.")
+        chosen = candidate["verifiedAccession"]
+        evidence["accession"] = chosen
         evidence["status"] = (
-            service.Status.ISOFORM_MATCH if "-" in accession else service.Status.EXACT_MATCH
+            service.Status.ISOFORM_MATCH if "-" in chosen else service.Status.EXACT_MATCH
         )
         evidence["selectedByResearcher"] = True
+        evidence["selectionMethod"] = "researcher-current-exact"
         _persist_result(root, key, evidence)
 
 
@@ -191,7 +220,10 @@ def _cached_search(root: Path, job: dict, protein: dict, hint: str, email: str) 
     method = job["method"]
     provider = {"lookup": "UniProtKB", "exact": "UniParc", "blast": "EMBL-EBI BLASTp"}[method]
     parameters = service.BLAST_PARAMETERS if method == "blast" else {}
-    identity = [1, provider, method, protein["sha256"], hint, parameters]
+    identity = [
+        2 if method == "exact" else 1, provider, method, protein["sha256"],
+        hint, parameters,
+    ]
     query_key = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
     cache = uniprot_import.cache_directory() / "identification" / query_key
     paths = sorted(cache.glob("*.json"), key=lambda item: item.stat().st_mtime, reverse=True)

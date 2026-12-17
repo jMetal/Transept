@@ -10,8 +10,9 @@ from transept import content_cache
 
 NOTICES = {
     "lookup": "UniProtKB receives the accession or entry name. Sequence checks run locally.",
-    "exact": "UniParc receives an MD5 checksum of each full sequence. A checksum can identify "
-    "a known sequence. Transept compares the returned residues locally.",
+    "exact": "UniParc receives an MD5 checksum of each full sequence, which may reveal "
+        "protein identity. UniProtKB then receives matching candidate accessions "
+        "to verify their current sequences. Transept compares residues locally.",
     "blast": "EMBL-EBI BLASTp receives each full selected sequence, search parameters and "
     "your contact email. Follow-up requests use the remote job ID.",
     "alphafold": "AlphaFold DB receives verified UniProt accessions and model requests. "

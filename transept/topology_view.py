@@ -467,10 +467,11 @@ def _render_wizard_panel(
     disabled: bool,
 ) -> bool:
     if panel == "Generated files":
-        _generated_files(root, manifest, saved, len(included))
+        _generated_files(root, manifest, saved, included, records)
         return True
     if panel == "Results":
         _summary(included, records, identity, job)
+        _prediction_viewer(included, records)
         _review(root, included, records, selection, disabled)
         if st.button(
             "Save topology preparation",
@@ -490,15 +491,38 @@ def _render_wizard_panel(
     return False
 
 
-def _generated_files(root: Path, manifest: dict, saved: Path | None, proteins: int) -> None:
+
+
+def _prediction_viewer(proteins: dict, records: dict) -> None:
+    """Display existing verified predictions without re-running DeepTMHMM."""
+    from streamlit.components.v1 import html as display_html
+
+    from transept import topology_prediction_viewer as viewer
+
+    items = viewer.viewer_data(proteins, records)
+    if items:
+        with st.expander("Prediction Viewer — Results", expanded=True):
+            display_html(viewer.viewer_html(items), height=690, scrolling=True)
+    else:
+        st.caption("Prediction Viewer: no sequence-verified topology records available.")
+
+
+def _generated_files(
+    root: Path,
+    manifest: dict,
+    saved: Path | None,
+    proteins: dict,
+    records: dict,
+) -> None:
     if saved:
         export = topology.file_in(saved, manifest["name"])
         st.success("Existing validated topology detected. No new prediction is required.")
-        st.caption(f"{export.name} · {proteins} proteins")
+        st.caption(f"{export.name} · {len(proteins)} proteins")
         st.code(str(export), language=None)
         st.download_button("Download topology predictions", export.read_bytes, export.name)
     else:
         st.info("No current validated topology file is available.")
+    _prediction_viewer(proteins, records)
     folder = jobs.topology_dir(root)
     for path in sorted(folder.rglob("*")):
         if path.is_file() and path.suffix.lower() in {".gff3", ".md", ".csv"}:

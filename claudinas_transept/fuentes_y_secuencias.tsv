@@ -1,0 +1,5 @@
+test_id	gene	uniprot_accession	residues	sequence_sha256	source_url
+probe_01	CLDN1	O95832	211	fc771ec8596f2cab6950a15ec5eebdc7dc4da3542c8c0d52145ee1795a6bb35b	https://rest.uniprot.org/uniprotkb/O95832.fasta
+probe_02	CLDN3	O15551	220	0ba9b6b5e9b4d156e81521db8fb4d3e7cc60b100b6cbca960bdfd1c14ccf5b68	https://rest.uniprot.org/uniprotkb/O15551.fasta
+probe_03	CLDN4	O14493	209	8cb61c933367dd678b240bd214da8f4c46fa63507dd8f4bbdb561fc9c1ce0ba4	https://rest.uniprot.org/uniprotkb/O14493.fasta
+probe_04	CLDN5	O00501	218	f16e800980aef4a79efde00ba4f814e8ec0c32805bd0815e839843c8e74266b6	https://rest.uniprot.org/uniprotkb/O00501.fasta
