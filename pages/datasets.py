@@ -179,7 +179,7 @@ def render_detail(entry: DatasetEntry) -> None:
 
 st.title("Datasets")
 st.write("The datasets you can align, and whether they are ready to use.")
-st.page_link(ui.ADD_DATASET, label="Add your own proteins", icon=":material/add_circle:")
+st.page_link(ui.CUSTOM_DATASETS, label="Add your own dataset", icon=":material/playlist_add:")
 
 current = settings.load_settings()
 render_repositories(current)
