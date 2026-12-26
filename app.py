@@ -22,7 +22,10 @@ def menu_pages(section: Section) -> list[st.Page]:
         if page.is_tutorials:
             entries += ui.tutorial_pages()
         else:
-            entries.append(st.Page(page.path, title=page.title, icon=page.icon))
+            page_options = {"title": page.title, "icon": page.icon}
+            if page.path == ui.CUSTOM_DATASETS:
+                page_options["url_path"] = "custom_datasets"
+            entries.append(st.Page(page.path, **page_options))
     return entries
 
 
