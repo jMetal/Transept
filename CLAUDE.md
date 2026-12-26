@@ -29,8 +29,8 @@ The pages are grouped by use case (`transept/sections.py`):
   (`make image`), not published yet.
 - **Quality**: about 490 tests (pytest and `AppTest`), ruff; GitHub Actions runs them on Linux,
   also against a jar built from Transept core.
-- **Data**: `examples/GPCRdb/` holds one small dataset (`classT2_19`) for a first run; the benchmark
-  is Dataset_Structural_GPCRs v1.0.0 (Zenodo). See `CHANGELOG.md` (`[Unreleased]`).
+- **Data**: `examples/Data/` holds one small dataset (`Retinal`) for a first run; the benchmark
+  is Dataset_Structural_GPCRs v2.0.0 (Zenodo). See `CHANGELOG.md` (`[Unreleased]`).
 
 ## Open lines of work
 
@@ -59,7 +59,7 @@ make run        # opens http://localhost:8501
 ```
 
 After a `git pull` in Transept-core, `make core` rebuilds the jar. The first run of the README
-(New run on `classT2_19`) takes a few minutes; the example of the home page is shorter.
+(New run on `Retinal`) takes a few minutes; the example of the home page is shorter.
 
 ## How to contribute
 
@@ -86,7 +86,7 @@ Project skills (`.claude/skills/`): `check` runs every check before a commit or 
 - Never leave a Streamlit server or a test run going in the background once you are done.
 - GPCRdb, UniProt and AlphaFold DB are contacted only when the user presses a button.
 - Do not commit run outputs, downloaded proteins or large data, and never modify the published
-  v1.0.0 files of Dataset_Structural_GPCRs.
+  v2.0.0 files of Dataset_Structural_GPCRs.
 - Code, comments, commit messages and documentation in English.
 
 The rules and the layout of the project are in the files below; read them before changing code.

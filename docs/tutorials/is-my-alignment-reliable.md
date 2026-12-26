@@ -14,8 +14,10 @@ alignment, and receptors can be checked against their GPCRdb generic numbers. Th
 explains what each one means, how to read them together, and what they
 cannot tell you.
 
-The numbers below come from **Run the example**: NSGA-II with its defaults and seed 1 on
-`classT2_19`, 19 bitter taste receptors. The same button gives you exactly the same run.
+The numbers below are historical results from the previous built-in example: NSGA-II with its
+then-current defaults and seed 1 on `classT2_19` (19 bitter taste receptors, [v1.0.0](https://doi.org/10.5281/zenodo.23243974)).
+The current **Run the example** uses Retinal (v2.0.0); the steps still apply, but values and
+solution identifiers will differ.
 
 ## Step 1: open the alignment
 

@@ -6,6 +6,10 @@ All notable changes to Transept are recorded here. The format follows
 
 ## [Unreleased]
 
+- Replace the included example with the seven-receptor Retinal panel from GPCR benchmark v2.0.0.
+  Recognize its new reference-alignment folder and document the separate full benchmark download.
+  Report incompatible optional references as warnings instead of blocking optimization.
+
 - Synchronize New run with the core's automatic seed discovery. Display all compatible FASTA
   candidates (including case-insensitive extensions and filename variants), block an all-invalid
   directory and permit a single valid seed. Do not pass the retired manual `--seeds` option.

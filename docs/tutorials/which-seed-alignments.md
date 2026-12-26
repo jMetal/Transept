@@ -4,7 +4,7 @@
 | --- | --- |
 | **Level** | Basic |
 | **Time** | About 10 minutes, plus a few minutes for the two runs |
-| **Prerequisites** | [Overview](overview.md); the example dataset is enough |
+| **Prerequisites** | [Overview](overview.md); the example dataset is enough; historical results use v1.0.0 |
 | **You will use** | **New run** and **Results** |
 
 A search starts from alignments, the *seeds*, and combines and improves them. They can come from two
@@ -22,10 +22,10 @@ decide, not as a rule for your proteins.
 
 ## Try it with the example
 
-The dataset `classT2_19` (19 bitter taste receptors) comes with the alignments of six sequence aligners
-and a reference alignment, so both options can be compared.
+The current example is `Retinal` (seven receptors, v2.0.0), with eleven candidate seed alignments
+and a reference. The comparison tables below are historical v1.0.0 results, not Retinal results.
 
-1. Open **New run** and choose `classT2_19`. The core discovers the six precomputed alignments. Set **Stop after** to
+1. Open **New run** and choose `Retinal`. The core discovers the precomputed alignments. Set **Stop after** to
    10,000 evaluations and the random seed to 1, and launch it.
 2. To try internal seeds, copy the example repository into a separate local data directory.
    Remove the precomputed FASTA files from the copy only, add it on **Datasets**, and launch

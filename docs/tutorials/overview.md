@@ -201,8 +201,8 @@ The seed alignments appear beside them, so you can see what the search has gaine
 sees the reference: it is only used to evaluate.
 
 To try it on more proteins, add the
-[GPCR structural benchmark](https://doi.org/10.5281/zenodo.23243974), which has references for 16
-datasets, as a repository on the **Datasets** page.
+[GPCR structural benchmark v2.0.0](https://doi.org/10.5281/zenodo.25472224) as a separate
+download, then register its `Data/` folder on the **Datasets** page.
 
 ## Workflow 5: explore the method
 

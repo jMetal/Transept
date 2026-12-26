@@ -12,8 +12,10 @@ alignment by two measures at once, one of the sequence and one of the structures
 set of alignments instead of one. This tutorial explains why, what the set is, and what to do with
 it. No mathematics is needed.
 
-The numbers below come from **Run the example**: NSGA-II with its defaults and seed 1 on
-`classT2_19`, 19 bitter taste receptors. The same button gives you exactly the same run.
+The numbers below are historical results from the previous built-in example: NSGA-II with its
+then-current defaults and seed 1 on `classT2_19` (19 bitter taste receptors, [v1.0.0](https://doi.org/10.5281/zenodo.23243974)).
+The current **Run the example** uses Retinal (v2.0.0); the steps still apply, but values and
+solution identifiers will differ.
 
 ## Step 1: two measures of a good alignment
 

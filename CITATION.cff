@@ -41,12 +41,29 @@ references:
   - type: data
     title: "A Curated Dataset of Human GPCR Sequences, AlphaFold-Predicted Structures, Transmembrane Topologies, and Reference Alignments for Structural Bioinformatics"
     authors:
+      - family-names: "Cedeño-Muñoz"
+        given-names: "Joel"
+        orcid: "https://orcid.org/0000-0002-0985-9271"
+      - family-names: "Zambrano-Vega"
+        given-names: "Cristian"
+        orcid: "https://orcid.org/0000-0001-8568-8024"
+      - family-names: "Nebro"
+        given-names: "Antonio J."
+        orcid: "https://orcid.org/0000-0001-5580-0484"
+    version: "2.0.0"
+    year: 2026
+    date-released: "2026-12-21"
+    doi: "10.5281/zenodo.25472224"
+    url: "https://zenodo.org/records/25472224"
+  - type: article
+    title: "A Curated Dataset of Human GPCR Sequences, Predicted Structures, Transmembrane Topologies, and Reference Alignments for Structural Bioinformatics"
+    authors:
       - family-names: "Zambrano-Vega"
         given-names: "Cristian"
       - family-names: "Cedeño-Muñoz"
         given-names: "Joel"
       - family-names: "Nebro"
         given-names: "Antonio J."
-    version: "1.0.0"
+    journal: "Data in Brief"
     year: 2026
-    doi: "10.5281/zenodo.23243974"
+    status: in-press

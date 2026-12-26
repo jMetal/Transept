@@ -138,9 +138,9 @@ IIIIIIIIIMMMMMMMMMMMMMMMMMMMMOOOOOOOOOOOOMMMMMMMMMMMMMMMMMMIIMMMMMMMMMMMMMMMMIII
 This is the file Transept writes in Step 2 for the aquaporins (`I` cytoplasmic, `O` the other
 side); only `M` matters for the alignment.
 
-To try it, the Transept folder has the files of 19 bitter taste receptors:
-`examples/GPCRdb/sequences/tmregions/classT2_19_predicted_topologies.3line`, and the folder
-`examples/GPCRdb/alphafold_pdb/classT2_19`, whose path you can write in **Or a folder on this
+To try it, the Transept folder has the files of seven Retinal receptors:
+`examples/Data/sequences/tmregions/Retinal_predicted_topologies.3line`, and the folder
+`examples/Data/alphafold_pdb/Retinal`, whose path you can write in **Or a folder on this
 machine with those files**. Then continue from Step 2.
 
 ## If something goes wrong

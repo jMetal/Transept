@@ -213,12 +213,11 @@ container on Windows. See [platform guidance](docs/reference/seed-aligners.md#pl
 
 1. **Home** should say _Ready_, with the Java version and _1 dataset in 1 repository_ (the
    example). If it lists problems instead, see [Troubleshooting](#troubleshooting).
-2. Open **New run**. The dataset is `classT2_19`, the seed alignments are its precomputed ones,
+2. Open **New run**. The dataset is `Retinal`, the seed alignments are its precomputed ones,
    repaired, and the algorithm is NSGA-II with its recommended configuration and 50 000
    evaluations. Press **Launch**. (The example of **Home** runs the same search with 10 000
    evaluations, as a quick demonstration.)
-3. **Monitor** follows the run: evaluations and the best values of both objectives. It takes about
-   five to ten minutes, depending on the computer.
+3. **Monitor** follows the run: evaluations and the best values of both objectives. The duration depends on the evaluation budget and computer.
 4. When it finishes, open **Results**: every dot of the chart is an alignment; pick one to see
    it helix by helix, compare it with the seed alignments and download it.
 
@@ -235,7 +234,7 @@ a revision with the intended validated FASTA files. See [automatic seed discover
 | Home: _Java was not found_ | Run `make setup` again, and start Transept with `make run` (it uses the Java of the environment) |
 | _This core JAR lacks ..._ or _still uses manual seed selection_ | Check `java -jar lib/transept-core.jar run --help`. All launches need `--dataset-id`. Internal seeds also need `--internal-seeds-directory`. Select a compatible jar in Home settings or update the sibling core and run `make core`. |
 | Home: _The jar was not found at ..._ | Run `make setup JAR=...`, or set the path of the jar in the **Settings** of the home page |
-| Datasets: _... does not look like a data directory_ | Add a folder with `sequences/tmregions/`, such as the `GPCRdb` folder of the benchmark |
+| Datasets: _... does not look like a data directory_ | Add a folder with `sequences/tmregions/`, such as the `Data` folder of the v2 benchmark |
 | A dataset is _Not usable_ | **Datasets** shows what is wrong in its checklist |
 | `Port 8501 is already in use` | Transept (or another Streamlit app) is already running: use that one, or stop it |
 | A run fails | The **Monitor** shows why; the full output of the run is in `runs/jobs/<dataset>/<run-id>/log.txt` |
@@ -273,7 +272,7 @@ keep it running until they finish. Results are the same as without Docker.
 
 | To... | Do this |
 | --- | --- |
-| Use a folder of datasets of your computer | Add `-v /path/to/GPCRdb:/datasets:ro` to the command, and add `/datasets` on the **Datasets** page |
+| Use a folder of datasets of your computer | Add `-v /path/to/Dataset_Structural_GPCRs/Data:/datasets:ro` to the command, and add `/datasets` on the **Datasets** page |
 | Add your own proteins | Upload the files on the **Add dataset** page; a folder must be mounted as above first |
 | Copy your results out | `docker run --rm -v transept-data:/data -v "$PWD":/out --entrypoint cp transept -r /data/runs /out` |
 | Delete all your data | `docker volume rm transept-data` |
@@ -288,28 +287,85 @@ On Windows, Docker Desktop needs WSL 2; this has not been tested yet.
 
 ## Data
 
-Transept starts with a small example in `examples/GPCRdb/`: the `classT2_19` dataset (19 taste
-receptors type 2), with its predicted topology, AlphaFold2 distance matrices, six seed
-alignments (ClustalW, Kalign, MAFFT, MUSCLE5, T-Coffee and TM-Aligner) and the GPCRdb reference
-alignment. A run of a few hundred evaluations takes seconds. The origin and licence of these
-files are described in [examples/README.md](examples/README.md).
+### Included example: no additional download needed
 
-For more datasets, use the GPCR structural benchmark
-[Dataset_Structural_GPCRs](https://github.com/TM-M2StructAlign/Dataset_Structural_GPCRs)
-(version v1.0.0, [DOI 10.5281/zenodo.23243974](https://doi.org/10.5281/zenodo.23243974)), and add
-its `GPCRdb` folder as a repository on the **Datasets** page:
+Transept includes `examples/Data/`, containing the **Retinal** panel (seven receptors) copied
+unchanged from the v2.0.0 archive. It has sequences, predicted topologies, seven PDB models,
+seven distance matrices with residue indices, eleven candidate seed alignments and a GPCRdb
+reference alignment. The core validates and deduplicates seeds automatically. The **Examples**
+repository and **Run the example** button use this panel. See [example data and licence](examples/README.md).
+
+### Full GPCR benchmark: separate download
+
+For the complete benchmark, download it separately from
+[GitHub](https://github.com/TM-M2StructAlign/Dataset_Structural_GPCRs) or
+[Zenodo v2.0.0](https://zenodo.org/records/25472224) (approximately 621 MB for the archived ZIP).
+Version 2.0.0 includes 316 unique full-sequence GPCRs across 15 biological panels and 28
+active/inactive state-specific datasets (14 paired panels), for 43 dataset directories in total. For reproducible experiments use the
+archived version; later changes to alignment files on GitHub are not part of that archive.
 
 ```bash
-git clone https://github.com/TM-M2StructAlign/Dataset_Structural_GPCRs.git
-git -C Dataset_Structural_GPCRs checkout v1.0.0
+git clone --branch v2.0.0 --depth 1 https://github.com/TM-M2StructAlign/Dataset_Structural_GPCRs.git
 ```
 
-To align your own proteins, follow the tutorial
-[Add your own proteins](docs/tutorials/add-your-own-proteins.md), also available in the **Learn**
-section and in **Add dataset**. To use a folder of datasets
-without copying it, add it on the **Datasets** page; it must follow the same layout, which tutorial
-[T6](https://github.com/jMetal/Transept-core/blob/main/docs/tutorials/T6-your-own-dataset.md) of
-Transept core describes.
+Alternatively, download and extract the ZIP from [Zenodo](https://zenodo.org/records/25472224).
+For newer, unarchived changes, use the live `master` branch instead:
+
+```bash
+git -C Dataset_Structural_GPCRs fetch origin master:refs/remotes/origin/master
+git -C Dataset_Structural_GPCRs switch --track origin/master  # first time
+git -C Dataset_Structural_GPCRs pull --ff-only
+```
+
+The data root in v2.0.0 is `Dataset_Structural_GPCRs/Data/` (not the v1.0.0 `GPCRdb/` folder).
+It contains:
+
+| Path relative to `Data/` | Contents |
+| --- | --- |
+| `sequences/fasta/` | Unaligned receptor sequences |
+| `sequences/tmregions/` | Three-line transmembrane topologies |
+| `alphafold_pdb/<dataset>/` | Protein structures |
+| `distances/<dataset>/` | C-alpha distance matrices and residue indices |
+| `precomputed/<dataset>/` | Candidate seed FASTA alignments, discovered automatically |
+| `GPCRdb_reference_alignments/<dataset>.fasta` | Optional reference for evaluation |
+
+The existing `reference_alignments/<dataset>.fasta` path remains supported for custom and legacy
+datasets and takes precedence if both reference files exist. Some archived panel references are partial or
+truncated; the dataset checklist warns about incompatible references without blocking optimization.
+Reference metrics require a compatible reference.
+
+On the **Datasets** page, open **Repositories**, enter the absolute path to the extracted or
+cloned `Data/` folder (for example `/home/user/Dataset_Structural_GPCRs/Data`) and press **Add**.
+Its datasets appear in **Datasets** and **New run**. For Docker, mount the data root read-only
+with `-v /path/to/Dataset_Structural_GPCRs/Data:/datasets:ro`, then register `/datasets`.
+No data download or network request is required to use the included example.
+
+### Dataset reference
+
+The GPCR structural benchmark used in Transept is described in:
+
+> Zambrano-Vega, C., Cedeño-Muñoz, J., & Nebro, A. J. (2026). A Curated Dataset of Human GPCR
+> Sequences, Predicted Structures, Transmembrane Topologies, and Reference Alignments for
+> Structural Bioinformatics. *Data in Brief*. Accepted for publication (in press).
+>
+> Manuscript ID: DIB-D-26-03030. Elsevier production reference: DIB 113570.
+
+Cite the archived data separately:
+
+> Cedeño-Muñoz, J., Zambrano-Vega, C., & Nebro, A. J. (2026). A Curated Dataset of Human GPCR
+> Sequences, AlphaFold-Predicted Structures, Transmembrane Topologies, and Reference Alignments
+> for Structural Bioinformatics (Version 2.0.0) [Dataset]. Zenodo.
+> <https://doi.org/10.5281/zenodo.25472224>
+
+Published December 21, 2026. Open dataset, CC BY 4.0 (respect the upstream data terms).
+- [GitHub dataset repository](https://github.com/TM-M2StructAlign/Dataset_Structural_GPCRs)
+- [Zenodo record (v2.0.0)](https://zenodo.org/records/25472224)
+- [Persistent DOI](https://doi.org/10.5281/zenodo.25472224)
+
+To align your own proteins, use [Add your own proteins](docs/tutorials/add-your-own-proteins.md)
+or the [dataset wizard](docs/reference/dataset-wizard.md). Historical tutorials with numeric
+results based on v1.0.0 use the [older archive](https://doi.org/10.5281/zenodo.23243974);
+their values do not describe the new example.
 
 ## Independent runs
 
