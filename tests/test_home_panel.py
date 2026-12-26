@@ -57,7 +57,7 @@ def test_should_report_the_run_in_progress(configured):
 
 def test_should_run_the_example_with_its_precomputed_seeds():
     request = home_panel.example_request(datetime(2026, 11, 16, 10, 0, 0))
-    assert request.dataset == "classT2_19"
+    assert request.dataset == "Retinal"
     assert request.run_id == "example-20261116-100000"
     assert request.algorithm == "NSGA_II"
     assert request.seeds and "internal" not in request.seeds

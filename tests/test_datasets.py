@@ -40,6 +40,18 @@ class TestListing:
         assert datasets.recommended_seed_tools(["broken", "internal"]) == []
 
 
+def test_reference_file_accepts_benchmark_v2_and_prefers_legacy(tmp_path: Path):
+    legacy = datasets.reference_file(tmp_path, "toy")
+    assert legacy == tmp_path / "reference_alignments" / "toy.fasta"
+    benchmark = tmp_path / "GPCRdb_reference_alignments" / "toy.fasta"
+    benchmark.parent.mkdir()
+    benchmark.write_text(">p1\nAC\n")
+    assert datasets.reference_file(tmp_path, "toy") == benchmark
+    legacy.parent.mkdir()
+    legacy.write_text(">p1\nAC\n")
+    assert datasets.reference_file(tmp_path, "toy") == legacy
+
+
 class TestTopology:
     def test_should_read_identifiers_sequences_and_topologies(self, data_root: Path):
         # Act

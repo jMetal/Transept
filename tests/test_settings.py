@@ -83,7 +83,7 @@ class TestLocations:
         assert settings.default_jar() == str(lib / settings.JAR_NAME)
 
     def test_should_find_datasets_in_the_examples(self):
-        assert "classT2_19" in datasets.list_datasets(settings.EXAMPLES)
+        assert "Retinal" in datasets.list_datasets(settings.EXAMPLES)
 
     def test_should_take_the_jar_from_the_environment(
         self, transept_home: Path, monkeypatch: pytest.MonkeyPatch
@@ -194,6 +194,7 @@ class TestRepositories:
 
     def test_should_name_a_repository_after_its_folder(self):
         assert settings.default_repository_name("/benchmark/GPCRdb") == "benchmark"
+        assert settings.default_repository_name("/benchmark/Data") == "benchmark"
         assert settings.default_repository_name("/my/proteins") == "proteins"
 
     def test_should_refuse_a_directory_without_the_layout(self, transept_home, tmp_path: Path):

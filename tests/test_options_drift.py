@@ -110,7 +110,8 @@ def test_installed_core_accepts_both_launch_options():
     assert runner.check_core(request, JAR) != "-"
 
 
-def test_dataset_revision_matches_installed_core(tmp_path):
+@pytest.mark.parametrize("reference_dir", ["reference_alignments", "GPCRdb_reference_alignments"])
+def test_dataset_revision_matches_installed_core(tmp_path, reference_dir):
     """Call the package-private reader in the JAR without starting an experiment."""
     import shutil
 
@@ -130,7 +131,7 @@ def test_dataset_revision_matches_installed_core(tmp_path):
     model = datasets.structure_model_file(tmp_path, "toy", "café")
     model.parent.mkdir(parents=True)
     model.touch()
-    reference = datasets.reference_file(tmp_path, "toy")
+    reference = tmp_path / reference_dir / "toy.fasta"
     reference.parent.mkdir()
     reference.write_bytes(b">ascii\nAC\n")
     source = tmp_path / "RevisionProbe.java"

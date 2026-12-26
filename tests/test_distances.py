@@ -46,8 +46,8 @@ def test_should_refuse_a_file_without_structure(tmp_path: Path, text: str):
 
 def test_should_reproduce_the_matrices_of_the_example(tmp_path: Path):
     # Arrange: the examples of this repository hold the models and the matrices of the benchmark
-    root = settings.REPOSITORY / "examples" / "GPCRdb"
-    models = sorted((root / "alphafold_pdb" / "classT2_19").glob("*.pdb"))[:2]
+    root = settings.EXAMPLES
+    models = sorted((root / "alphafold_pdb" / "Retinal").glob("*.pdb"))[:2]
     assert models
 
     for model in models:
@@ -55,7 +55,7 @@ def test_should_reproduce_the_matrices_of_the_example(tmp_path: Path):
         distances.write_distances(model, tmp_path, model.stem)
 
         # Assert
-        expected = root / "distances" / "classT2_19"
+        expected = root / "distances" / "Retinal"
         computed = np.loadtxt(tmp_path / f"{model.stem}_D.csv", delimiter=",")
         published = np.loadtxt(expected / f"{model.stem}_D.csv", delimiter=",")
         assert np.abs(computed - published).max() < 0.00011  # four decimals, rounded

@@ -131,8 +131,8 @@ class TestHome:
 
         # Assert
         assert not app.exception
-        assert [request.dataset for request in launched] == ["classT2_19"]
-        assert app.session_state[ui.SELECTED_RUN][0] == "classT2_19"
+        assert [request.dataset for request in launched] == ["Retinal"]
+        assert app.session_state[ui.SELECTED_RUN][0] == "Retinal"
 
     def test_should_link_only_the_available_pages(self, configured):
         # Arrange

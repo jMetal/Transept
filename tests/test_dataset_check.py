@@ -121,12 +121,13 @@ class TestCheckDataset:
         assert report.status == Status.NOT_USABLE
         assert report.structures == 1
 
-    def test_should_reject_invalid_reference(self, data_root: Path):
+    def test_should_warn_without_blocking_on_invalid_reference(self, data_root: Path):
         reference = datasets.reference_file(data_root, "toy")
         reference.parent.mkdir(parents=True)
         reference.write_text(">p1\nA\n")
         report = dataset_check.check_dataset(data_root, "toy")
-        assert report.status == Status.NOT_USABLE
+        assert report.status == Status.WARNINGS
+        assert level_of(report, "Reference alignment") == Level.WARNING
         assert not report.reference
 
     def test_should_not_fail_on_a_broken_topology(self, data_root: Path):
