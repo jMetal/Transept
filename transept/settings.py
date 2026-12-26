@@ -24,7 +24,7 @@ SETTINGS_FILE_NAME = "settings.json"
 # The notice goes away when a best value improves again.
 DEFAULT_PATIENCE = 10
 REPOSITORY = Path(__file__).resolve().parent.parent
-EXAMPLES = REPOSITORY / "examples" / "GPCRdb"
+EXAMPLES = REPOSITORY / "examples" / "Data"
 EXAMPLES_NAME = "Examples"
 MY_DATASETS_NAME = "My datasets"
 BENCHMARK_FOLDER = "GPCRdb"
@@ -142,7 +142,7 @@ def is_built_in(repository: Repository) -> bool:
 def default_repository_name(path: Path | str) -> str:
     """Names a repository after its folder, or after the parent of a folder called GPCRdb."""
     directory = Path(path)
-    return directory.parent.name if directory.name == BENCHMARK_FOLDER else directory.name
+    return directory.parent.name if directory.name in (BENCHMARK_FOLDER, "Data") else directory.name
 
 
 def add_repository(settings: Settings, path: str, name: str = "") -> Settings:
@@ -183,7 +183,9 @@ def _saved_repositories(saved: dict) -> list[Repository]:
         Repository(entry["name"], entry["path"]) for entry in saved.get("repositories", [])
     ]
     earlier = saved.get("data_root")
-    if earlier and Path(earlier).resolve() != EXAMPLES.resolve():
+    if earlier and Path(earlier).resolve() not in (
+        EXAMPLES.resolve(), (REPOSITORY / "examples" / "GPCRdb").resolve()
+    ):
         known = [Path(repository.path).resolve() for repository in repositories]
         if Path(earlier).resolve() not in known:
             repositories.append(Repository(default_repository_name(earlier), earlier))

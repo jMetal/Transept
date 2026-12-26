@@ -132,8 +132,10 @@ def seed_file(data_root: Path | str, dataset: str, tool: str) -> Path:
 
 
 def reference_file(data_root: Path | str, dataset: str) -> Path:
-    """Returns the reference alignment of a dataset."""
-    return Path(data_root) / "reference_alignments" / f"{dataset}.fasta"
+    """Returns the custom/legacy reference, or the GPCR benchmark v2 reference."""
+    legacy = Path(data_root) / "reference_alignments" / f"{dataset}.fasta"
+    benchmark = Path(data_root) / "GPCRdb_reference_alignments" / f"{dataset}.fasta"
+    return benchmark if not legacy.is_file() and benchmark.is_file() else legacy
 
 
 def structure_model_file(data_root: Path | str, dataset: str, protein: str) -> Path:

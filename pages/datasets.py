@@ -42,9 +42,9 @@ def render_repositories(current: settings.Settings) -> None:
             path_column, name_column = st.columns([3, 1])
             path = path_column.text_input(
                 "Path",
-                placeholder="/path/to/Dataset_Structural_GPCRs/GPCRdb",
-                help="A directory with the layout of the GPCR structural benchmark: its GPCRdb "
-                "folder, or your own.",
+                placeholder="/path/to/Dataset_Structural_GPCRs/Data",
+                help="The Data folder of the GPCR benchmark v2, its legacy GPCRdb folder, "
+                "or your own data directory.",
             )
             name = name_column.text_input("Name (optional)")
             if st.form_submit_button("Add"):

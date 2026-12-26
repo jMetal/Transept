@@ -212,7 +212,10 @@ def _seed_check(seeds: tuple[SeedReport, ...]) -> Check:
 
 def _reference_check(reference: bool, problem: str | None) -> Check:
     if problem:
-        return Check("Reference alignment", Level.ERROR, f"Invalid reference: {problem}")
+        return Check(
+            "Reference alignment", Level.WARNING,
+            f"Invalid reference: {problem}. Optimization is available without reference scores.",
+        )
     if reference:
         return Check("Reference alignment", Level.OK, "Available.")
     return Check(

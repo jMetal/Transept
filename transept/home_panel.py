@@ -15,7 +15,7 @@ from typing import Final
 
 from transept import datasets, options, runner, runs, series, settings
 
-EXAMPLE_DATASET: Final = "classT2_19"
+EXAMPLE_DATASET: Final = "Retinal"
 _STAMP: Final = re.compile(r"(\d{8}-\d{6})")
 ALGORITHM_LABELS: Final = {
     "NSGA_II": "NSGA-II",
@@ -141,7 +141,7 @@ def example_request(now: datetime | None = None) -> runner.RunRequest:
     tools = datasets.list_seed_tools(settings.EXAMPLES, EXAMPLE_DATASET)
     return runner.RunRequest(
         dataset=EXAMPLE_DATASET,
-        seeds=tuple(datasets.default_seed_tools(tools)),
+        seeds=tuple(tools),
         run_id=f"example-{stamp}",
         seed=1,
         algorithm="NSGA_II",
