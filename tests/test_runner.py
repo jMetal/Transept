@@ -19,7 +19,6 @@ class TestValidation:
         ("changes", "message"),
         [
             ({"seeds": ()}, "at least one seed"),
-            ({"seeds": ("mafft",)}, "at least two seed"),
             ({"run_id": "a b"}, "identifier"),
             ({"threads": 0}, "positive"),
             ({"max_time": 0.0}, "time limit"),
@@ -32,9 +31,10 @@ class TestValidation:
         # Assert
         assert any(message in problem for problem in found)
 
-    def test_should_accept_a_single_seed_for_paes(self):
+    @pytest.mark.parametrize("algorithm", ["PAES", "NSGA_II"])
+    def test_should_accept_a_single_seed(self, algorithm):
         request = runner.RunRequest(
-            dataset="toy", seeds=("mafft",), run_id="p", seed=1, algorithm="PAES"
+            dataset="toy", seeds=("mafft",), run_id="p", seed=1, algorithm=algorithm
         )
         assert runner.validate(request) == []
 
@@ -47,7 +47,7 @@ class TestCommand:
         # Assert
         assert arguments[:4] == [settings.java_command(), "-jar", "/t.jar", "run"]
         options = dict(zip(arguments[4::2], arguments[5::2]))
-        assert options["--seeds"] == "mafft,kalign"
+        assert "--seeds" not in arguments
         assert options["--output-root"] == str(tmp_path)
         assert options["--algorithm"] == "NSGA_II"
         assert "--mutation-probability" not in options

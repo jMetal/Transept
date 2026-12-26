@@ -40,7 +40,7 @@ class TestRequests:
         # Assert
         assert runner.validate(request) == []
         assert "--repair-seeds" in arguments
-        assert arguments[arguments.index("--seeds") + 1] == "internal"
+        assert "--seeds" not in arguments
         kept = runner.command(
             dataclasses.replace(request, repair_seeds=False), "/t.jar", "/data", tmp_path
         )

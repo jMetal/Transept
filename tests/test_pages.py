@@ -1574,7 +1574,7 @@ class TestNewRun:
         assert "lDDT requires at least two usable protein structures" in texts(app)
         assert not [button for button in app.button if button.label == "Launch"]
 
-    def test_should_offer_the_datasets_and_default_seeds(self, configured):
+    def test_should_offer_the_datasets_and_discovered_seeds(self, configured):
         if settings.java_version() is None:
             pytest.skip("Java is not installed")
         # Act
@@ -1583,7 +1583,8 @@ class TestNewRun:
         # Assert
         assert not app.exception
         assert app.selectbox[0].value == "toy"
-        assert app.multiselect[0].value == ["kalign", "mafft", "caretta"]
+        assert not app.multiselect
+        assert "caretta, kalign, mafft" in texts(app)
         assert any("--dataset toy" in code.value for code in app.code)
 
     @staticmethod
@@ -1595,24 +1596,12 @@ class TestNewRun:
         assert not app.exception
         assert not self.internal_notices(app)
 
-    def test_should_suggest_the_seeds_of_the_dataset_instead_of_the_internal_ones(self, configured):
-        # Arrange
+    def test_should_not_allow_overriding_precomputed_seeds(self, configured):
         app = open_page(ui.NEW_RUN)
-
-        # Act
-        app.multiselect[0].set_value(["internal"]).run()
-
-        # Assert
         assert not app.exception
-        assert len(self.internal_notices(app)) == 1
-        assert "select them above" in self.internal_notices(app)[0]
-        assert [button for button in app.button if button.label == "Launch"]
-
-    def test_should_not_warn_when_the_internal_seeds_join_others(self, configured):
-        app = open_page(ui.NEW_RUN)
-        app.multiselect[0].set_value(["internal", "mafft"]).run()
-        assert not app.exception
+        assert not app.multiselect
         assert not self.internal_notices(app)
+        assert not any("--seeds " in item.value for item in app.code)
 
     def test_should_say_how_to_add_seeds_when_the_dataset_has_none(
         self, configured, data_root: Path
@@ -1626,7 +1615,7 @@ class TestNewRun:
 
         # Assert
         assert not app.exception
-        assert app.multiselect[0].value == ["internal"]
+        assert not app.multiselect
         assert len(self.internal_notices(app)) == 1
         assert "Add dataset" in self.internal_notices(app)[0]
 
@@ -1648,7 +1637,7 @@ class TestNewRun:
         app = open_page(ui.NEW_RUN)
 
         # Assert
-        assert "broken" not in app.multiselect[0].options
+        assert not app.multiselect
         assert "residue 8 of 'p2'" in texts(app)
         assert "1 of 3 proteins have missing or invalid structure" in texts(app)
         assert "3 proteins" in texts(app)
@@ -1658,21 +1647,28 @@ class TestNewRun:
             pytest.skip("Java is not installed")
         # Act
         app = open_page(ui.NEW_RUN)
-        app.multiselect[0].set_value(["kalign", "mafft", "caretta"]).run()
 
         # Assert
         assert "misaligned" in texts(app)
 
-    def test_should_block_the_launch_with_a_single_seed(self, configured):
-        if settings.java_version() is None:
-            pytest.skip("Java is not installed")
-        # Act
+    def test_should_allow_a_single_valid_external_seed(self, configured, data_root: Path):
+        directory = data_root / "precomputed" / "toy"
+        for path in directory.glob("*.fasta"):
+            if path.name != "mafft_toy.fasta":
+                path.unlink()
         app = open_page(ui.NEW_RUN)
-        app.multiselect[0].set_value(["mafft"]).run()
+        assert not app.exception
+        assert not next(button for button in app.button if button.label == "Launch").disabled
 
-        # Assert
-        assert "at least two seed" in texts(app)
-        assert next(button for button in app.button if button.label == "Launch").disabled
+    def test_should_block_all_invalid_precomputed_seeds(self, configured, data_root: Path):
+        directory = data_root / "precomputed" / "toy"
+        for path in directory.glob("*.fasta"):
+            if path.name != "broken_toy.fasta":
+                path.unlink()
+        app = open_page(ui.NEW_RUN)
+        assert not app.exception
+        assert "none is valid" in texts(app)
+        assert not [button for button in app.button if button.label == "Launch"]
 
     def test_should_pass_a_changed_configuration_and_a_time_limit(self, configured):
         if settings.java_version() is None:

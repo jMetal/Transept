@@ -180,3 +180,23 @@ class TestTrash:
         runs.move_to_trash(tmp_path, run(tmp_path, "done"))
         assert runs.empty_trash(tmp_path) == 1
         assert runs.list_trash(tmp_path) == []
+
+
+def test_actual_seed_methods_override_automatic_configuration(tmp_path, data_root):
+    directory = write_finished_run(tmp_path, data_root)
+    config = json.loads((directory / "config.json").read_text())
+    config["seedMethods"] = ["auto"]
+    (directory / "config.json").write_text(json.dumps(config))
+    metadata = json.loads((directory / "metadata.json").read_text())
+    metadata["seeds"] = [
+        {"method": "foldmason", "duplicateOf": None},
+        {"method": "mafft", "duplicateOf": None},
+        {"method": "duplicate", "duplicateOf": "mafft"},
+    ]
+    (directory / "metadata.json").write_text(json.dumps(metadata))
+    assert runs.seed_methods(run(tmp_path, "done")) == ["foldmason", "mafft"]
+
+
+def test_seed_methods_fall_back_to_historical_configuration(tmp_path, data_root):
+    write_finished_run(tmp_path, data_root)
+    assert runs.seed_methods(run(tmp_path, "done")) == ["mafft", "kalign"]

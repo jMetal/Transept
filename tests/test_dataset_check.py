@@ -67,6 +67,22 @@ class TestCheckDataset:
         assert "residue" in broken.problem
         assert report.valid_seeds == len(report.seeds) - 1
 
+    def test_should_discover_noncanonical_and_uppercase_fasta(self, data_root: Path):
+        directory = data_root / "precomputed" / "toy"
+        source = directory / "mafft_toy.fasta"
+        source.rename(directory / "mafft_toy_variant.FASTA")
+        report = dataset_check.check_dataset(data_root, "toy")
+        assert any(seed.tool == "mafft_variant" and not seed.problem for seed in report.seeds)
+
+    def test_should_reject_a_directory_with_only_invalid_fasta(self, data_root: Path):
+        directory = data_root / "precomputed" / "toy"
+        for path in directory.glob("*.fasta"):
+            if path.name != "broken_toy.fasta":
+                path.unlink()
+        report = dataset_check.check_dataset(data_root, "toy")
+        assert report.status == Status.NOT_USABLE
+        assert level_of(report, "Seed alignments") == Level.ERROR
+
     def test_should_report_the_known_issues_of_a_seed(self, data_root: Path):
         report = dataset_check.check_dataset(data_root, "toy")
         caretta = next(seed for seed in report.seeds if seed.tool == "caretta")
