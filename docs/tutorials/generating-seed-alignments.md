@@ -98,8 +98,9 @@ Transept copies the active validated alignments into
 the exact command, input and output checksums and every completed variant. The publication
 includes generated-seed provenance under `structure_provenance/<dataset>/seed_alignments/`.
 
-In **New run**, choose your dataset and select any compatible external seeds, internal seeds,
-or both. Keep **Repair the seeds** enabled to use the core's usual repair at run time.
-The core handles identical seeds and fills the requested population using its existing
-initialization. Smaller seed sets may need at least two distinct seeds to fill a larger
-population. Use **Results** to compare the run to its starting seeds.
+In **New run**, choose your dataset. Transept core automatically inspects all precomputed FASTA
+files, skips invalid or duplicate alignments and uses BioJava only if no FASTA files exist.
+Keep **Repair the seeds** enabled to use the core's usual repair at run time. A single valid
+seed is sufficient to fill a larger population with mutated copies. Publish an editable
+dataset revision with the desired files to change the starting set. Use **Results** to compare
+the run to its starting seeds recorded in metadata.

@@ -154,7 +154,8 @@ About five minutes, with the included example.
    **Structures for ChimeraX and PyMOL**: the structures come superposed according to the
    alignment, with a script that opens them with the helices coloured.
 
-**New run** lets you choose the dataset, the seed alignments and the settings of the search;
+**New run** lets you choose the dataset and the settings of the search, and displays the
+automatically discovered seed candidates;
 **Expert mode**, at the top of the page, adds what to optimise and the algorithm.
 
 ## Workflow 2: your own proteins

@@ -23,16 +23,78 @@ The pages are grouped by what you want to do; the home page has a card for each 
 | --- | --- | --- |
 | | **Home** | What Transept offers; checks that Java, the core jar and the data are available, edits the path of the jar, and switches the expert mode |
 | **Explore** | **Datasets** | The datasets of your repositories, and whether each one is ready to use (its checklist, proteins and seed alignments); add other data directories, and go straight to optimising a dataset |
-| | **Add dataset** | Add your own proteins: from their UniProt accessions (Transept downloads their sequences, topology and AlphaFold models) or from your files; check them against a checklist, and Transept computes the distances from the structures |
+| | **Add dataset** | Import proteins from UniProt accessions or existing files using the original checklist-based workflow |
+| | **Add your own dataset** | Prepare a new dataset from protein FASTA in six steps; review and resume drafts, generate or import alignments, publish validated datasets and create editable revisions |
 | | **Algorithms** | What you can optimise with: NSGA-II with its parameter space and, in expert mode, every algorithm, read from the core jar; the objectives and operators; go straight to using an algorithm |
-| **Optimize** | **New run** | Choose a dataset and the seed alignments and launch one or several independent runs with NSGA-II and its recommended configuration, which can be changed; in expert mode, choose also the objectives and any other algorithm. Shows the equivalent command line |
+| **Optimize** | **New run** | Choose a dataset, review its seed alignments and launch one or several independent runs with NSGA-II and its recommended configuration, which can be changed; in expert mode, choose also the objectives and any other algorithm. Shows the equivalent command line |
 | | **Monitor** | Follows runs live: the runs in progress in blue and the finished ones in grey; stops them early keeping the results found so far (to analyse a long run without waiting), cancels them, or shows why one failed |
 | | **History** | Every run with its state; open one in the monitor or the results, or move runs, or all the independent runs of a launch, to the trash (restorable until it is emptied) |
 | **Analyze** | **Results** | The alignments of a finished run with their extremes, knee, medoid and seed alignments, and how much they agree (so the user does not have to choose among them, and sees when the choice matters); pick an alignment from the chart, the table or a list, browse it helix by helix (gaps that break a helix in red) with tracks of how robust each column is across the alignments found (and a download without the unreliable columns), the AlphaFold confidence (pLDDT) and the conservation, colouring the residues by any of them, checked against the GPCRdb generic numbers of the receptors (x.50 positions and motifs), compare it with a seed or another solution, and download it as FASTA, Clustal, Stockholm with topology or Jalview features, or with the structure models superposed according to it, ready to open in ChimeraX or PyMOL. The 3D tab draws those structures superposed, to see whether the residues of a column coincide in space. With three objectives, the front is drawn in 3D and in its three two-objective projections. With a reference alignment, every alignment shows its Pair F1, TM-pair F1, TM-gap rate and coverage, beside the seeds |
 | | **Results of independent runs** | The fronts of the runs in grey and their aggregate in blue, how much the alignments of the aggregate agree, its knee and medoid (a consensus of the runs), their GPCRdb consistency once fetched, a summary with medians, and the best alignment beside the seeds; the detailed analysis of any alignment of the aggregate (its knee at first), with the support of its columns measured by the other runs, or open it in its run |
 | | **Repair alignment** | Moves the gaps that split a transmembrane helix out of an alignment made with another tool (one of the dataset or your own FASTA), without any search; shows the gaps inside helices before and after and, with a reference, how Pair F1, TM-pair F1, TM-gap rate and coverage changed; download the repaired alignment |
 | | Compare | Coming soon: compare runs, seed alignments and alignments of other tools |
-| **Learn** | One entry per tutorial | Step-by-step guides, read inside Transept: the overview and how to add your own proteins |
+| **Learn** | One entry per tutorial | Step-by-step guides, including FASTA import, transmembrane topology prediction, structural preparation and seed alignment generation |
+
+## Prepare your own dataset
+
+The **Add your own dataset** workspace guides researchers from raw protein FASTA to a published
+dataset available in **Datasets** and **New run**. Choose **New dataset** to begin. UniProt
+accessions are recommended as FASTA identifiers, but custom identifiers are supported.
+Each step saves its validated artifacts:
+
+| Step | Workflow |
+| --- | --- |
+| 1. Sequences and UniProt | Upload FASTA, normalize identifiers, choose proteins and optionally verify UniProtKB accessions, search UniParc by checksum and search with EMBL-EBI BLASTp. Unique exact matches are verified against current UniProtKB sequences; ambiguous matches require review. |
+| 2. Transmembrane topology | Predict with BioLib DeepTMHMM or a licensed local installation, or import existing three-line predictions offline. Review the original sequence, residue labels and helix segments before validation. |
+| 3. Protein structures | Retrieve models from AlphaFold DB, search experimental RCSB PDB structures or upload PDB/mmCIF files. Review candidates, model, chain, residue correspondence and sequence/TM coverage. |
+| 4. Distance matrices | Normalize validated Cα coordinates, generate distance matrices and residue indices, inspect a sampled heatmap and verify the inputs with Transept core. |
+| 5. Seed alignments | Generate or import Kalign, MAFFT, MUSCLE5, ClustalW, FoldMason, US-align, mTM-align and MUSTANG alignments. Validate the original sequences, compare objective reports, inspect provenance and select the active validated variant of each tool. Internal BioJava seeds are available through the engine when no precomputed alignments exist. |
+| 6. Review and publication | Inspect readiness, scientific inputs and provenance; publish the dataset for optimization. |
+
+The dashboard offers **Continue preparation**, **View** and **Edit**. The shared stepper tracks
+validated completion independently from the active screen and shows the dataset revision and
+last save time. The topology viewer displays predictions for each protein.
+
+Drafts use a persistent UUID, with saved artifacts, detached jobs and resumable steps. A published
+revision is read-only and can serve as the starting point for a new editable revision. Changing
+sequences, topology or structures invalidates dependent results; compatible inputs and caches
+can be reused. Identifiers, prediction inputs, mappings, source structures and selected seeds
+remain traceable. Provider requests and computations begin only on explicit actions, not on
+opening a screen or navigating between steps.
+
+See the [wizard reference](docs/reference/dataset-wizard.md) and the tutorials on
+[FASTA import](docs/tutorials/import-protein-fasta.md),
+[topology prediction](docs/tutorials/predicting-transmembrane-topology.md),
+[structural preparation](docs/tutorials/preparing-protein-structures.md) and
+[external seed generation](docs/tutorials/generating-seed-alignments.md). For file formats and
+validation rules, see the [FASTA](docs/reference/fasta-preparation.md),
+[topology](docs/reference/topology-preparation.md) and
+[structure](docs/reference/structural-preparation.md) references.
+
+### Updated core compatibility and seed behavior
+
+Build Transept core from the corresponding updated repository before launching runs. Transept
+checks the JAR's `run --help` for required dataset-identity and internal-seed-directory options.
+It records the exact engine digest, persistent dataset UUID and revision, validates inputs
+again on launch, and associates results with the recorded input revision.
+
+**Automatic seed discovery:** New run displays the available seed candidates without a manual
+selector. Transept core validates all precomputed FASTA files in filename order, removes invalid
+and duplicate alignments and uses internal BioJava seeds only if no FASTA files exist.
+One valid external seed is sufficient; an all-invalid directory blocks optimization.
+Publish a new dataset revision to change the available alignments. Results read the actual
+methods from `metadata.json` and retain support for historical configurations.
+
+Results distinguish per-protein structural mapping coverage from TM-only mapping coverage,
+aligned-pair coverage and reference pair-count ratio. Historical results using the
+`structuralCoverage` alias remain readable. Dataset checks and file digests are cached by
+input identity; missing baseline and reference reports are computed in background jobs and
+published only when their inputs still match. The Monitor counts generations using the offspring
+size and reports unchanged best values as information, without recommending stopping the search.
+
+Read the [dataset validation and caching reference](docs/reference/dataset-caching.md) and
+the [core CLI reference](https://github.com/jMetal/Transept-core/blob/main/docs/reference/cli.md)
+for the interface contract.
 
 ## Installation
 
@@ -160,8 +222,8 @@ container on Windows. See [platform guidance](docs/reference/seed-aligners.md#pl
 4. When it finishes, open **Results**: every dot of the chart is an alignment; pick one to see
    it helix by helix, compare it with the seed alignments and download it.
 
-To try the seed alignments of other tools, choose them in **Seed alignments** on the **New run**
-page (for example `mafft`, `muscle5` and `tmaligner`).
+To prepare a different set of external seed alignments, use **Add your own dataset** and publish
+a revision with the intended validated FASTA files. See [automatic seed discovery](#updated-core-compatibility-and-seed-behavior).
 
 ### Troubleshooting
 
@@ -171,7 +233,7 @@ page (for example `mafft`, `muscle5` and `tmaligner`).
 | `make setup` ends with _No jar found_ | Clone Transept-core next to Transept (step 1) and run `make setup` again, or pass a jar with `make setup JAR=/path/to/the.jar` |
 | `make setup` fails while building the jar | Check the network connection (Maven downloads the libraries of Transept core) and run `make core` |
 | Home: _Java was not found_ | Run `make setup` again, and start Transept with `make run` (it uses the Java of the environment) |
-| _This core JAR lacks ..._ | Check `java -jar lib/transept-core.jar run --help`. All launches need `--dataset-id`. Internal seeds also need `--internal-seeds-directory`. Select a compatible jar in Home settings or update the sibling core and run `make core`. |
+| _This core JAR lacks ..._ or _still uses manual seed selection_ | Check `java -jar lib/transept-core.jar run --help`. All launches need `--dataset-id`. Internal seeds also need `--internal-seeds-directory`. Select a compatible jar in Home settings or update the sibling core and run `make core`. |
 | Home: _The jar was not found at ..._ | Run `make setup JAR=...`, or set the path of the jar in the **Settings** of the home page |
 | Datasets: _... does not look like a data directory_ | Add a folder with `sequences/tmregions/`, such as the `GPCRdb` folder of the benchmark |
 | A dataset is _Not usable_ | **Datasets** shows what is wrong in its checklist |
@@ -278,8 +340,12 @@ reopening Transept finds them again. Everything is kept in plain files:
 | `runs/trash/` | Deleted runs, until the trash is emptied |
 | `runs/baselines/` | Cached objective values of the seed alignments |
 | `runs/scores/` | Cached comparisons of alignments with the reference |
-| `datasets/` | The datasets added on the **Add dataset** page (the repository _My datasets_) |
-| `.staging/` | Datasets being checked, before they are added |
+| `datasets/` | Published custom and checklist-imported datasets (the repository _My datasets_) |
+| `.staging/.fasta-preparations/` | Persistent UUID-scoped preparation drafts, job outputs and revision artifacts |
+| `datasets/.dataset-ids/` | Managed dataset identity sidecars |
+| `runs/dataset-identities/` | Identity records for external datasets |
+| `runs/prepared-seeds/` | Dataset- and engine-scoped internal seed caches |
+| `downloads/` | Local provider evidence and cached predictions |
 | `settings.json` | The path of the jar and the repositories you added |
 
 `TRANSEPT_HOME` moves the settings and the runs to another directory, and `TRANSEPT_CORE_JAR`
@@ -287,30 +353,6 @@ sets the jar.
 
 See the [dataset and report cache reference](docs/reference/dataset-caching.md) for validation,
 invalidation and background processing.
-
-### Start from protein FASTA
-
-Open **Add your own dataset** and choose **New dataset** to save a preparation. Whenever possible,
-use UniProt accessions as FASTA identifiers. This makes identification and retrieval of
-corresponding AlphaFold DB models easier. Custom identifiers are supported.
-
-UniProt identification is optional. Predict topology from the original residues with
-DeepTMHMM through BioLib or a licensed local installation, or upload existing predictions
-offline. Review individual helices and save a validated three-line file in the draft.
-Structural preparation follows topology validation.
-
-See [Import protein FASTA](docs/tutorials/import-protein-fasta.md),
-[Predicting transmembrane topology with DeepTMHMM](docs/tutorials/predicting-transmembrane-topology.md),
-and the [topology preparation reference](docs/reference/topology-preparation.md).
-
-Open **Add your own dataset** for the six-step preparation wizard. Its dashboard restores
-saved sequences, identifications, topology, structures, matrices and alignments. Use
-**Continue preparation** to resume, **View** to inspect a saved revision, or **Edit** to
-change a draft. The wizard's shared stepper shows validated completion separately from the
-currently selected screen, while save time and revision remain visible in the compact dataset
-header. Published inputs can serve as the starting point for a new editable revision.
-
-[Custom dataset wizard](docs/reference/dataset-wizard.md)
 
 ## Development
 
@@ -330,7 +372,3 @@ it under "Cite this repository". The changes of every version are in [CHANGELOG.
 
 Transept is free software, distributed under the
 [GNU General Public License v3.0](LICENSE).
-
-
-
-After validating topology, [prepare and publish a structural dataset](docs/tutorials/preparing-protein-structures.md).

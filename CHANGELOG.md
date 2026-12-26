@@ -6,6 +6,11 @@ All notable changes to Transept are recorded here. The format follows
 
 ## [Unreleased]
 
+- Synchronize New run with the core's automatic seed discovery. Display all compatible FASTA
+  candidates (including case-insensitive extensions and filename variants), block an all-invalid
+  directory and permit a single valid seed. Do not pass the retired manual `--seeds` option.
+  Results and Monitor use actual seed provenance, with historical configuration fallback.
+
 - The notice of **Monitor** about best values that do not change says only what has happened, in a
   discreet line, without suggesting to stop: it is common during a search and they may improve
   again. The generations are counted with the offspring of the run, not with its population.

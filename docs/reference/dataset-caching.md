@@ -27,6 +27,9 @@ request. The engine records its build and configuration together with the datase
 
 Before writing a job or series, Transept reads `run --help` with a ten-second timeout.
 A run uses `--dataset-id` and requests `--internal-seeds-directory` only for internal seeds.
+A core that advertises manual `--seeds` selection is incompatible with this automatic workflow.
+The interface reads actual seed methods from completed run metadata, with a configuration
+fallback for historical runs.
 Each process caches up to eight successful help queries by JAR path, SHA-256 and Java
 installation. Replacing the engine with a different build triggers a new query.
 If a required option is missing, choose a compatible JAR in Home settings and try again.

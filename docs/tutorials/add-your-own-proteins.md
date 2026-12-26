@@ -86,8 +86,8 @@ repository _My datasets_ with the status _Ready_.
 
 ## Step 4: align them
 
-1. Press **Optimize this dataset**. **New run** opens with your dataset selected and the seed
-   alignments `internal`.
+1. Press **Optimize this dataset**. **New run** opens with your dataset selected. If no precomputed FASTA files exist,
+   the core automatically uses internal seed alignments.
 2. Press **Launch**. **Monitor** follows the run. With eight proteins of about 300 residues it
    takes less than a minute, most of it computing the internal seeds.
 
