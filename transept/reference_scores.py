@@ -128,11 +128,14 @@ def seed_scores(
     frames = []
     tools = [method for method in methods if method != "internal"]
     directory = Path(data_root) / "precomputed" / run.dataset
-    suffix = f"_{run.dataset}.fasta"
     if tools and directory.is_dir():
-        table = _scores(jar, data_root, run.dataset, runs_root, "seeds", directory, f"*{suffix}")
+        table = _scores(
+            jar, data_root, run.dataset, runs_root, "seeds", directory, "*.[fF][aA][sS][tT][aA]"
+        )
         if table is not None:
-            table["seed"] = table["file"].str.removesuffix(suffix)
+            table["seed"] = table["file"].map(
+                lambda file: datasets.seed_method(Path(file), run.dataset)
+            )
             frames.append(table[table["seed"].isin(tools)])
     internal = run.results / INTERNAL_SEEDS_DIRECTORY
     if "internal" in methods and internal.is_dir():

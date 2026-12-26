@@ -1,7 +1,8 @@
 """Internal seeds of a dataset computed in advance with the `seeds` command of the tool.
 
 The tool writes them to `<runs-root>/internal_seeds/<dataset>/` with a `manifest.tsv`, and the runs
-with `--seeds internal` read them from there. Transept launches the command in the background
+without precomputed FASTA files read compatible prepared seeds from there. Transept launches
+the command in the background
 and only looks at the files to tell whether they are ready or being computed.
 """
 
@@ -26,7 +27,7 @@ def advice(available: bool) -> str:
         available: Whether the dataset has alignments of other tools that can be used.
     """
     how = (
-        "This dataset has alignments of other tools: select them above."
+        "This dataset has alignments of other tools: the core uses them automatically."
         if available
         else "To use them, align your sequences with other tools (for example MAFFT, MUSCLE or "
         "Kalign, and FoldMason or US-align with the structures) and give the aligned FASTA files "

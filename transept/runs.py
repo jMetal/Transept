@@ -126,6 +126,18 @@ def metadata(run: Run) -> dict | None:
     return read_json(run.results / "metadata.json")
 
 
+def seed_methods(run: Run) -> list[str]:
+    """Actual seed methods from provenance; fall back to historical configuration."""
+    entries = (metadata(run) or {}).get("seeds")
+    if entries is None:
+        return config(run).get("seedMethods", [])
+    methods = [
+        "internal" if entry["method"].startswith("internal:") else entry["method"]
+        for entry in entries if entry.get("method") and not entry.get("duplicateOf")
+    ]
+    return list(dict.fromkeys(methods))
+
+
 def error_message(run: Run) -> str | None:
     """Explains why a run failed: the message of error.json, or the end of the log."""
     error = read_json(run.results / "error.json")

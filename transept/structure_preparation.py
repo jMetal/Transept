@@ -330,8 +330,6 @@ def _core_check(stage: Path, name: str) -> dict:
             output,
             "--run-id",
             "structure-check",
-            "--seeds",
-            "internal",
             "--max-evaluations",
             "4",
             "--population-size",

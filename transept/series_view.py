@@ -118,7 +118,7 @@ def _show_against_the_reference(
     first = finished[0].run
     with content_cache.background_reports() as states:
         seed_table = reference_scores.seed_scores(
-            jar, data_root, first, settings.runs_root(), runs.config(first).get("seedMethods", [])
+            jar, data_root, first, settings.runs_root(), runs.seed_methods(first)
         )
     ui.render_report_status(states, f"{chosen.key}:seed-reference")
     comparable = seed_table[seed_table["problem"] == ""]

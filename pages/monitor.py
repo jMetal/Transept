@@ -185,7 +185,7 @@ def show_progress(run: runs.Run, state: RunState) -> None:
         done = total or done
         elapsed = seconds or elapsed
     st.subheader(f"{run.key}: {state.value}")
-    seeds = ", ".join(config.get("seedMethods", []))
+    seeds = ", ".join(runs.seed_methods(run))
     st.caption(f"{config.get('algorithmType', '?')}, seeds: {seeds}")
     if seconds:
         st.progress(

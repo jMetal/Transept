@@ -35,7 +35,7 @@ class RunRequest:
 
     Attributes:
         dataset: Dataset name.
-        seeds: Tools whose precomputed alignments seed the population.
+        seeds: Preview of automatic seed candidates, kept for job history.
         run_id: Identifier of the run, unique within the dataset.
         seed: Seed of the random generator.
         algorithm: Value of --algorithm.
@@ -84,17 +84,7 @@ def validate(request: RunRequest) -> list[str]:
     """Lists the problems of a request that the tool would reject; empty if there are none."""
     found = []
     if not request.seeds:
-        found.append("Choose at least one seed alignment.")
-    elif (
-        len(request.seeds) < 2
-        and "internal" not in request.seeds
-        and request.population_size > 1
-        and request.algorithm != "PAES"
-    ):
-        found.append(
-            "Choose at least two seed alignments: the rest of the population is made of "
-            "their crossover children."
-        )
+        found.append("A run needs at least one seed candidate or internal fallback.")
     if not request.run_id or any(char in request.run_id for char in "/\\ "):
         found.append("The run identifier cannot be empty or contain spaces or slashes.")
     if request.max_evaluations < 1 or request.population_size < 1 or request.threads < 1:
@@ -138,8 +128,6 @@ def command(
         str(data_root),
         "--dataset",
         request.dataset,
-        "--seeds",
-        ",".join(request.seeds),
         "--output-root",
         str(runs_root),
         "--run-id",
@@ -247,6 +235,8 @@ def check_core(request: RunRequest, jar: str) -> str:
     missing = sorted(required - supported)
     if missing:
         raise OSError(f"This core JAR lacks {', '.join(missing)} for run. {UPDATE_CORE}")
+    if "--seeds" in supported:
+        raise OSError(f"This core JAR still uses manual seed selection. {UPDATE_CORE}")
     return digest
 
 

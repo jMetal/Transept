@@ -197,7 +197,11 @@ def _seed_check(seeds: tuple[SeedReport, ...]) -> Check:
     name = "Seed alignments"
     invalid = [seed.tool for seed in seeds if seed.problem]
     valid = len(seeds) - len(invalid)
-    available = f"Internal seeds and {valid} precomputed" if valid else "Internal seeds only"
+    if not seeds:
+        return Check(name, Level.OK, "No FASTA files; internal seeds will be generated or reused.")
+    if not valid:
+        return Check(name, Level.ERROR, "Precomputed FASTA files exist, but none is valid.")
+    available = f"{valid} valid precomputed candidate(s); the core removes duplicates"
     if invalid:
         return Check(
             name, Level.WARNING, f"{available}; {len(invalid)} cannot be used with this dataset: "
@@ -241,11 +245,11 @@ def _check_dataset(data_root: Path | str, dataset: str) -> DatasetReport:
     )
     seeds = tuple(
         SeedReport(
-            tool,
-            datasets.seed_problem(datasets.seed_file(data_root, dataset, tool), proteins),
-            datasets.KNOWN_ISSUES.get(tool),
+            datasets.seed_method(path, dataset),
+            datasets.seed_problem(path, proteins),
+            datasets.KNOWN_ISSUES.get(datasets.seed_method(path, dataset)),
         )
-        for tool in (datasets.list_seed_tools(data_root, dataset) if proteins else [])
+        for path in (datasets.precomputed_files(data_root, dataset) if proteins else [])
     )
     reference_path = datasets.reference_file(data_root, dataset)
     reference = reference_path.exists()
@@ -271,9 +275,9 @@ _REPORT_LIMIT = 64
 
 def _inputs(root: Path, dataset: str) -> tuple:
     paths = [datasets.topology_file(root, dataset), datasets.reference_file(root, dataset)]
-    for folder, pattern in (("distances", "*.csv"), ("alphafold_pdb", "*.pdb"),
-                            ("precomputed", "*.fasta")):
+    for folder, pattern in (("distances", "*.csv"), ("alphafold_pdb", "*.pdb")):
         paths.extend(sorted((root / folder / dataset).glob(pattern)))
+    paths.extend(datasets.precomputed_files(root, dataset))
     return tuple((path, content_cache.file_stamp(path)) for path in paths)
 
 

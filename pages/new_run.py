@@ -4,6 +4,7 @@ import os
 import random
 import zipfile
 from collections import Counter
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
@@ -92,25 +93,21 @@ if invalid:
         for tool, problem in invalid.items():
             st.markdown(f"- **{tool}**: {problem}")
 
-recommended = datasets.recommended_seed_tools(tools)
-seeds = st.multiselect(
-    "Seed alignments",
-    [internal_seeds.NAME, *tools],
-    default=recommended or [internal_seeds.NAME],
-    format_func=lambda value: (
-        "internal (computed by the tool)" if value == internal_seeds.NAME else value
-    ),
-    help="Alignments that start the search: up to 10 computed by the tool itself (internal), "
-    "and/or the precomputed alignments of other tools that match the sequences of the dataset. "
-    "Recommended: the precomputed ones of the sequence and structural aligners, when the "
-    "dataset has them; otherwise the internal ones.",
-)
+seeds = tools if report.seeds else [internal_seeds.NAME]
+st.markdown("**Seed alignments (automatic)**")
+if report.seeds:
+    st.write(", ".join(tools))
+    st.caption(
+        "The core validates all dataset FASTA files in filename order, skips invalid ones "
+        "and removes duplicates after optional repair. Publish a dataset revision to change "
+        "the available alignments."
+    )
 for tool in seeds:
     if tool in datasets.KNOWN_ISSUES:
         st.info(f"**{tool}**: {datasets.KNOWN_ISSUES[tool]}")
-if seeds == [internal_seeds.NAME]:
-    st.warning(internal_seeds.advice(available=bool(recommended)), icon=":material/info:")
-if internal_seeds.NAME in seeds:
+if not report.seeds:
+    st.warning(internal_seeds.advice(available=False), icon=":material/info:")
+if not report.seeds:
     root = seed_cache_root(settings.runs_root(), current.jar, Path(data_root), dataset)
     columns = st.columns([3, 1])
     stored = internal_seeds.ready(root, dataset)
@@ -391,6 +388,9 @@ if st.button("Launch", type="primary", disabled=bool(errors)):
     if report.status == dataset_check.Status.NOT_USABLE:
         ui.render_checks(report)
         st.stop()
+    request = replace(request, seeds=tuple(
+        seed.tool for seed in report.seeds if seed.problem is None
+    ) if report.seeds else (internal_seeds.NAME,))
     try:
         if count == 1:
             runner.launch(request, current.jar, data_root, root)

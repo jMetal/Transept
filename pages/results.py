@@ -309,7 +309,7 @@ else:
     internal = scores
     seed_states = set()
 ui.render_report_status(seed_states, f"{run.key}:baselines")
-seeds = scores[scores["method"].isin(config.get("seedMethods", []))]
+seeds = scores[scores["method"].isin(runs.seed_methods(run))]
 # The internal seeds are not in the dataset: they are scored from the files the run recorded.
 if not internal.empty:
     seeds = pd.concat([seeds, internal], ignore_index=True)
@@ -633,7 +633,7 @@ def show_against_the_reference(row: int) -> None:
     best = metrics.loc[metrics[reference_scores.PAIR_F1].idxmax()]
     with content_cache.background_reports() as states:
         seed_table = reference_scores.seed_scores(
-            current.jar, data_root, run, settings.runs_root(), config.get("seedMethods", [])
+            current.jar, data_root, run, settings.runs_root(), runs.seed_methods(run)
         )
     ui.render_report_status(states, f"{run.key}:seed-reference")
     comparable = seed_table[seed_table["problem"] == ""]
@@ -949,7 +949,7 @@ with comparison_tab:
         if entry.get("file") and Path(entry["file"]).is_file()
     } or {
         f"seed: {tool}": datasets.seed_file(data_root, run.dataset, tool)
-        for tool in config.get("seedMethods", [])
+        for tool in runs.seed_methods(run)
         if tool != "internal"
     }
     candidates.update(

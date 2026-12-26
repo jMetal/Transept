@@ -44,6 +44,22 @@ def list_datasets(data_root: Path | str) -> list[str]:
     return sorted(names)
 
 
+def precomputed_files(data_root: Path | str, dataset: str) -> list[Path]:
+    """The same regular FASTA files that the core discovers automatically."""
+    directory = Path(data_root) / "precomputed" / dataset
+    return sorted(
+        path for path in directory.glob("*") if path.is_file() and path.suffix.lower() == ".fasta"
+    )
+
+
+def seed_method(path: Path, dataset: str) -> str:
+    """Derive the method name using the core's first case-insensitive dataset token."""
+    stem = path.stem
+    token = "_" + dataset
+    position = stem.lower().find(token.lower())
+    return stem if position < 0 else stem[:position] + stem[position + len(token):]
+
+
 def list_seed_tools(data_root: Path | str, dataset: str) -> list[str]:
     """Returns the tools with a precomputed alignment: precomputed/<ds>/<tool>_<ds>.fasta."""
     directory = Path(data_root) / "precomputed" / dataset
