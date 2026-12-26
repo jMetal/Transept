@@ -64,13 +64,6 @@ SECTIONS = (
                 ui.DATASETS,
             ),
             Page(
-                "Add dataset",
-                ":material/add_circle:",
-                "Add your own proteins from their UniProt accessions, with their AlphaFold "
-                "models, or from your files, guided by a checklist.",
-                ui.ADD_DATASET,
-            ),
-            Page(
                 "Add your own dataset",
                 ":material/playlist_add:",
                 "Create, edit, resume and publish a custom dataset preparation.",
