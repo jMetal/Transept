@@ -158,7 +158,7 @@ def render_presentation(current: settings.Settings, problems: list[str]) -> None
             st.error(str(error))
     second.page_link(ui.NEW_RUN, label="New run", icon=":material/tune:", width="stretch")
     third.page_link(
-        ui.ADD_DATASET, label="Add your proteins", icon=":material/add_circle:", width="stretch"
+        ui.CUSTOM_DATASETS, label="Add your proteins", icon=":material/add_circle:", width="stretch"
     )
     overview = tutorials.tutorial_named(tutorials.OVERVIEW)
     if overview is not None:
