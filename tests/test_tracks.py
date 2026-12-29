@@ -21,7 +21,11 @@ class TestSupport:
 
     def test_should_fall_where_another_alignment_moves_residues(self):
         # Arrange: the other alignment shifts the D and E of c one column to the left
-        other = [AlignedRow("a", "ACDE-"), AlignedRow("b", "ACDEF"), AlignedRow("c", "ACDE-")]
+        other = [
+            AlignedRow("a", "ACDE-"),
+            AlignedRow("b", "ACDEF"),
+            AlignedRow("c", "ACDE-"),
+        ]
 
         # Act
         found = tracks.support(ROWS, [other])
@@ -49,7 +53,10 @@ class TestPlddt:
 
     def test_should_read_the_confidence_of_every_residue(self, tmp_path: Path):
         # Arrange
-        proteins = {"a": Protein("a", "ACDE", "OMMO"), "b": Protein("b", "ACDEF", "OMMMO")}
+        proteins = {
+            "a": Protein("a", "ACDE", "OMMO"),
+            "b": Protein("b", "ACDEF", "OMMMO"),
+        }
         models = {
             "a": self.model(tmp_path / "a.pdb", "ACDE", [40.0, 95.0, 92.0, 60.0]),
         }
@@ -63,6 +70,32 @@ class TestPlddt:
         assert np.isnan(values[0, 2])
         assert values[0, 4] == pytest.approx(60.0)
         assert np.isnan(values[1]).all()
+
+    def test_generic_numbers_do_not_colour_a_mixed_alignment(self, tmp_path: Path):
+        rows = [AlignedRow(name, "ACDE") for name in ("gpcr", "af")]
+        proteins = {row.id: Protein(row.id, "ACDE", "OMMO") for row in rows}
+        models = {
+            "gpcr": self.model(tmp_path / "gpcr.pdb", "ACDE", [80, 7.38, 7.39, 7.40]),
+            "af": self.model(tmp_path / "af.pdb", "ACDE", [80, 7.38, 6, 0]),
+        }
+        values = tracks.plddt(rows, proteins, models)
+        assert np.isnan(values[0]).all()
+        np.testing.assert_allclose(values[1], [80, 7.38, 6, 0])
+
+    def test_rejects_overwritten_ca_but_keeps_mapping(self, tmp_path: Path):
+        model = self.model(tmp_path / "opsb.pdb", "AC", [1.28, 95])
+        ca, other, end = model.read_text().splitlines()
+        carbon = ca.replace(" CA ", " C  ").replace(" 1.28", "94.66")
+        model.write_text(f"{ca}\n{carbon}\n{other}\n{end}")
+        scores, letters = tracks._read_plddt(model)
+        assert scores == {}
+        assert letters == {1: "A", 2: "C"}
+
+    def test_invalid_confidence_is_missing(self, tmp_path: Path):
+        model = self.model(
+            tmp_path / "invalid.pdb", "ACDE", [float("nan"), -12, 101, 100]
+        )
+        assert tracks._read_plddt(model)[0] == {4: 100}
 
 
 class TestConservation:
@@ -93,7 +126,9 @@ class TestDrawing:
             5,
             tracks=[
                 alignment.Track("Support", np.array([1.0, 1.0, 0.3, 0.1, np.nan])),
-                alignment.Track("pLDDT", np.array([95.0, 80.0, 60.0, 40.0, np.nan]), "plddt"),
+                alignment.Track(
+                    "pLDDT", np.array([95.0, 80.0, 60.0, 40.0, np.nan]), "plddt"
+                ),
             ],
             consensus_line="AC···",
             colour=(np.full((3, 5), 0.6), "fraction"),
