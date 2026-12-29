@@ -88,18 +88,37 @@ def support(rows: list[AlignedRow], others: list[list[AlignedRow]]) -> Support |
 
 
 def _read_plddt(model: Path) -> tuple[dict[int, float], dict[int, str]]:
-    """The pLDDT (B-factor) and the residue of every Cα of a model, by residue number."""
+    """Read AlphaFold confidence unless the model shows GPCRdb numbering.
+
+    GPCRdb can overwrite CA and N B-factors with helix.position codes.
+    A conflicting backbone carbon or a run of three consecutive codes in
+    CA-only data makes the whole track unreliable. Keep the mapping for 3D.
+    """
     text = model.read_text(encoding="utf-8")
-    plddt: dict[int, float] = {}
-    for line in text.splitlines():
-        if line.startswith("ATOM") and line[12:16].strip() == "CA":
-            number = int(line[22:26])
-            try:
-                plddt.setdefault(number, float(line[60:66]))
-            except ValueError:
-                continue
     _, letters = superposition.read_calpha(text)
-    return plddt, letters
+    alpha: dict[int, float] = {}
+    carbon: dict[int, float] = {}
+    for line in text.splitlines():
+        atom = line[12:16].strip()
+        if not line.startswith("ATOM") or atom not in {"CA", "C"}:
+            continue
+        try:
+            number = int(line[22:26])
+            value = float(line[60:66])
+        except ValueError:
+            continue
+        if math.isfinite(value):
+            target = alpha if atom == "CA" else carbon
+            target.setdefault(number, value)
+
+    # Compare integer hundredths so rounding cannot break a numbering run.
+    codes = {n: round(abs(v) * 100) for n, v in alpha.items() if 1 <= abs(v) < 9}
+    for n, code in codes.items():
+        if n in carbon and carbon[n] != alpha[n]:
+            return {}, letters
+        if codes.get(n + 1) == code + 1 and codes.get(n + 2) == code + 2:
+            return {}, letters
+    return {n: v for n, v in alpha.items() if 0 <= v <= 100}, letters
 
 
 def plddt(
