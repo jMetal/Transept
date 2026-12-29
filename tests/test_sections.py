@@ -34,10 +34,12 @@ class TestSections:
             if page.path is not None:
                 assert (ROOT / page.path).is_file(), page.path
 
-    def test_should_offer_every_page_script_except_the_home_page(self):
+    def test_should_offer_active_scripts_except_home_and_legacy_importer(self):
         scripts = {f"pages/{path.name}" for path in (ROOT / "pages").glob("*.py")}
         offered = {page.path for page in ALL_PAGES if page.path is not None}
-        assert offered == scripts - {ui.HOME}
+        assert ui.CUSTOM_DATASETS in offered
+        assert ui.ADD_DATASET not in offered
+        assert offered == scripts - {ui.HOME, ui.ADD_DATASET}
 
     def test_should_have_unique_titles_and_a_description(self):
         titles = [page.title for page in ALL_PAGES]

@@ -172,6 +172,7 @@ def test_report_does_not_publish_after_its_input_changes(tmp_path, monkeypatch):
     assert not report.exists()
 
 
+@pytest.mark.usefixtures("transept_home")
 def test_resolving_a_relocated_revision_prefers_the_registered_root(tmp_path, monkeypatch):
     archived = tmp_path / "archived"
     registered = tmp_path / "registered"

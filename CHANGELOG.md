@@ -6,6 +6,11 @@ All notable changes to Transept are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.0.0] - Pending release
+
+- Withhold pLDDT for models showing GPCRdb numbering in the B-factor field.
+  Keep the residue mapping for structural inspection.
+
 - Replace the included example with the seven-receptor Retinal panel from GPCR benchmark v2.0.0.
   Recognize its new reference-alignment folder and document the separate full benchmark download.
   Report incompatible optional references as warnings instead of blocking optimization.

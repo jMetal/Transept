@@ -906,6 +906,16 @@ class FakeUpload:
 
 
 class TestAddDataset:
+    @pytest.fixture(autouse=True)
+    def register_legacy_importer(self, monkeypatch):
+        """Expose the retired importer only in this suite, preserving real page links."""
+        navigation = st.navigation
+
+        def test_menu(pages, **kwargs):
+            return navigation({**pages, "Legacy": [st.Page(ui.ADD_DATASET)]}, **kwargs)
+
+        monkeypatch.setattr(st, "navigation", test_menu)
+
     @pytest.fixture
     def uploads(self, monkeypatch: pytest.MonkeyPatch) -> dict:
         """What the file uploaders return, by the start of their label (AppTest cannot upload)."""

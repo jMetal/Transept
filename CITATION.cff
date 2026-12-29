@@ -2,7 +2,7 @@ cff-version: 1.2.0
 message: "If you use Transept, please cite it as below."
 type: software
 title: "Transept: multiobjective, structure-guided multiple sequence alignment of transmembrane proteins"
-version: 0.1.0.dev0
+version: "1.0.0"
 license: GPL-3.0-only
 repository-code: "https://github.com/jMetal/Transept"
 abstract: >-
